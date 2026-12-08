@@ -131,6 +131,11 @@ function drumRefs(tracks: Track[]) {
   return tracks.filter((t) => t.kind === 'drum' && t.drum).map((t) => ({ id: t.id, role: t.role, type: t.drum!.type as DrumType }));
 }
 
+/** A score as shown to the user (the critic adds a little noise to break ties). */
+function pct(score: number): number {
+  return Math.round(Math.max(0, Math.min(1, score)) * 100);
+}
+
 function clamp01(x: number): number {
   return Math.max(0, Math.min(1, x));
 }
@@ -243,7 +248,7 @@ export async function produceBeat(brief: Brief, ctx: AgentContext): Promise<Proj
   Object.assign(A.notes, dA.notes);
   Object.assign(B.notes, dB.notes);
   log('drums', 'done', 'Batterie du refrain et du couplet prête.', dA.report);
-  log('critic', 'info', `Batterie : ${(dA.score * 100).toFixed(0)}/100 (refrain), ${(dB.score * 100).toFixed(0)}/100 (couplet).`);
+  log('critic', 'info', `Batterie : ${pct(dA.score)}/100 (refrain), ${pct(dB.score)}/100 (couplet).`);
   checkAborted(ctx.signal);
 
   // 5. bass
@@ -273,7 +278,7 @@ export async function produceBeat(brief: Brief, ctx: AgentContext): Promise<Proj
     B.notes[inst.track.id] = mB.notes;
     tracks.push(inst.track);
     log('melody', 'done', `Mélodie du refrain : ${mA.notes.length} notes ; couplet plus aéré : ${mB.notes.length} notes.`, mA.report);
-    log('critic', 'info', `Mélodie : ${(mA.score * 100).toFixed(0)}/100.`);
+    log('critic', 'info', `Mélodie : ${pct(mA.score)}/100.`);
   }
   if (genre.counter && rng.chance(genre.counter.presence)) {
     const preset = pickPreset(genre.counter.presets, mood, rng);

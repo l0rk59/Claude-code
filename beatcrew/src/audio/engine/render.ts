@@ -41,7 +41,7 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
   const length = Math.ceil(seconds * sr);
   const ctx = new OfflineAudioContext({ numberOfChannels: 2, length, sampleRate: sr });
   const graph = new MixGraph(ctx);
-  graph.sync(project, { immediate: true, audible: opts.tracks, neutralMaster: opts.neutralMaster });
+  graph.sync(project, { immediate: true, audible: opts.tracks, neutralMaster: opts.neutralMaster, onlyAudible: true });
   const scheduler = new Scheduler(ctx, graph, new BufferCache(ctx));
   const start = 0.005;
   const toTime = (s: number) => start + (s - from) * stepSec;

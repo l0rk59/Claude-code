@@ -1,7 +1,9 @@
 // The mixing graph, built the same way on a live AudioContext and on an
 // OfflineAudioContext (export), so what you hear is what you export.
+// Costly stages (saturation, compression, chorus, reverb) are only wired in
+// when they are used, which keeps phones and offline renders light.
 
-import type { ChannelSettings, FxReturns, MasterSettings, Project, Track } from '../../core/types';
+import type { AudioData, ChannelSettings, FxReturns, MasterSettings, Project, Track } from '../../core/types';
 import { dbToGain } from '../../core/theory';
 import { audibleTracks, stepSeconds } from '../../core/project';
 import { makeImpulse } from '../dsp/impulse';
@@ -46,9 +48,13 @@ export function driveCurve(amount: number, ceiling = 1): Float32Array<ArrayBuffe
   return c;
 }
 
-/** Soft clipper: linear up to 0.8 of the ceiling, then rounds into it. */
+/**
+ * Soft clipper. The shaper is fed half the signal (its input is [-1, 1]),
+ * so the curve covers [-2, 2]: unity below 80 % of the ceiling, then a
+ * smooth bend that never goes past the ceiling.
+ */
 function clipCurve(ceiling: number): Float32Array<ArrayBuffer> {
-  const n = 4096;
+  const n = 8192;
   const c = new Float32Array(new ArrayBuffer(n * 4));
   const knee = 0.8 * ceiling;
   for (let i = 0; i < n; i++) {
@@ -59,6 +65,30 @@ function clipCurve(ceiling: number): Float32Array<ArrayBuffer> {
     c[i] = Math.sign(x) * y;
   }
   return c;
+}
+
+const vinylCache = new Map<number, AudioData>();
+function vinylNoise(sampleRate: number, amount: number): AudioData {
+  const key = sampleRate * 10 + Math.round(amount * 4);
+  let v = vinylCache.get(key);
+  if (!v) {
+    const n = sampleRate * 4;
+    v = vinylize({ sampleRate, channels: [new Float32Array(n), new Float32Array(n)] }, { amount, seed: 11, width: 0.6 });
+    vinylCache.set(key, v);
+  }
+  return v;
+}
+
+const irCache = new Map<string, AudioData>();
+function impulse(sampleRate: number, size: number, tone: number): AudioData {
+  const key = `${sampleRate}|${size.toFixed(2)}|${tone.toFixed(2)}`;
+  let ir = irCache.get(key);
+  if (!ir) {
+    ir = makeImpulse(sampleRate, size, tone);
+    irCache.set(key, ir);
+    if (irCache.size > 12) irCache.delete(irCache.keys().next().value!);
+  }
+  return ir;
 }
 
 export class ChannelStrip {
@@ -73,15 +103,19 @@ export class ChannelStrip {
   private comp: DynamicsCompressorNode;
   private makeup: GainNode;
   private lp: BiquadFilterNode;
-  private chorusWet: GainNode;
-  private chorusLfo: OscillatorNode;
+  private chorusWet: GainNode | null = null;
+  private chorusLfo: OscillatorNode | null = null;
   private pan: StereoPannerNode;
   private fader: GainNode;
   private muteGain: GainNode;
   private sendRev: GainNode;
   private sendDel: GainNode;
   private lastDrive = -1;
+  private wiredDrive = false;
+  private wiredComp = false;
+  private wired = false;
   sidechain = 0;
+  reverbSend = 0;
 
   constructor(private ctx: BaseAudioContext, master: AudioNode, reverb: AudioNode, delay: AudioNode) {
     const c = ctx;
@@ -100,7 +134,6 @@ export class ChannelStrip {
     this.high.type = 'highshelf';
     this.high.frequency.value = 7000;
     this.shaper = c.createWaveShaper();
-    this.shaper.oversample = '2x';
     this.comp = c.createDynamicsCompressor();
     this.comp.attack.value = 0.006;
     this.comp.release.value = 0.14;
@@ -118,7 +151,31 @@ export class ChannelStrip {
     this.sendRev = c.createGain();
     this.sendDel = c.createGain();
 
-    // chorus: two short modulated delays, panned apart
+    this.duck.connect(this.pan);
+    this.pan.connect(this.fader).connect(this.muteGain);
+    this.muteGain.connect(master);
+    if (!(ctx instanceof OfflineAudioContext)) this.muteGain.connect(this.analyser);
+    this.muteGain.connect(this.sendRev).connect(reverb);
+    this.muteGain.connect(this.sendDel).connect(delay);
+  }
+
+  /** Wires the insert chain, skipping saturation / compression when off. */
+  private rewire(drive: boolean, comp: boolean): void {
+    if (this.wired && drive === this.wiredDrive && comp === this.wiredComp) return;
+    for (const n of [this.input, this.hp, this.low, this.mid, this.high, this.shaper, this.comp, this.makeup, this.lp]) n.disconnect();
+    const chain: AudioNode[] = [this.input, this.hp, this.low, this.mid, this.high];
+    if (drive) chain.push(this.shaper);
+    if (comp) chain.push(this.comp);
+    chain.push(this.makeup, this.lp, this.duck);
+    for (let i = 0; i < chain.length - 1; i++) chain[i].connect(chain[i + 1]);
+    this.wired = true;
+    this.wiredDrive = drive;
+    this.wiredComp = comp;
+  }
+
+  private ensureChorus(): GainNode {
+    if (this.chorusWet) return this.chorusWet;
+    const c = this.ctx;
     const dl = c.createDelay(0.05);
     const dr = c.createDelay(0.05);
     dl.delayTime.value = 0.012;
@@ -138,22 +195,15 @@ export class ChannelStrip {
     pr.pan.value = 1;
     this.chorusWet = c.createGain();
     this.chorusWet.gain.value = 0;
-
-    this.input.connect(this.hp).connect(this.low).connect(this.mid).connect(this.high).connect(this.shaper)
-      .connect(this.comp).connect(this.makeup).connect(this.lp).connect(this.duck);
-    this.duck.connect(this.pan);
     this.duck.connect(dl).connect(pl).connect(this.chorusWet);
     this.duck.connect(dr).connect(pr).connect(this.chorusWet);
     this.chorusWet.connect(this.fader);
-    this.pan.connect(this.fader).connect(this.muteGain);
-    this.muteGain.connect(master);
-    this.muteGain.connect(this.analyser);
-    this.muteGain.connect(this.sendRev).connect(reverb);
-    this.muteGain.connect(this.sendDel).connect(delay);
+    return this.chorusWet;
   }
 
   apply(s: ChannelSettings, audible: boolean, immediate = false): void {
     const c = this.ctx;
+    this.rewire(s.drive > 0.001, s.comp > 0.001);
     setSmooth(this.hp.frequency, Math.max(10, s.lowCut), c, immediate);
     setSmooth(this.lp.frequency, Math.min(20000, Math.max(200, s.highCut)), c, immediate);
     setSmooth(this.low.gain, s.eqLow, c, immediate);
@@ -161,18 +211,20 @@ export class ChannelStrip {
     setSmooth(this.high.gain, s.eqHigh, c, immediate);
     if (Math.abs(s.drive - this.lastDrive) > 0.001) {
       this.shaper.curve = s.drive > 0.001 ? driveCurve(s.drive * 0.8) : null;
+      this.shaper.oversample = s.drive > 0.001 ? '2x' : 'none';
       this.lastDrive = s.drive;
     }
     setSmooth(this.comp.threshold, -s.comp * 32, c, immediate);
     setSmooth(this.comp.ratio, 1 + s.comp * 7, c, immediate);
     setSmooth(this.makeup.gain, dbToGain(s.comp * 9 - s.drive * 3), c, immediate);
-    setSmooth(this.chorusWet.gain, s.chorus * 0.55, c, immediate);
+    if (s.chorus > 0.001 || this.chorusWet) setSmooth(this.ensureChorus().gain, s.chorus * 0.55, c, immediate);
     setSmooth(this.pan.pan, Math.max(-1, Math.min(1, s.pan)), c, immediate);
     setSmooth(this.fader.gain, s.volume <= -59 ? 0 : dbToGain(s.volume), c, immediate);
     setSmooth(this.muteGain.gain, audible ? 1 : 0, c, immediate);
     setSmooth(this.sendRev.gain, s.reverb, c, immediate);
     setSmooth(this.sendDel.gain, s.delay, c, immediate);
     this.sidechain = s.sidechain;
+    this.reverbSend = audible ? s.reverb : 0;
   }
 
   /** Ducks the channel at time t (sidechain from the kick). */
@@ -199,7 +251,7 @@ export class ChannelStrip {
 
   dispose(): void {
     try {
-      this.chorusLfo.stop();
+      this.chorusLfo?.stop();
     } catch {
       /* already stopped */
     }
@@ -225,6 +277,7 @@ export class MasterBus {
   private widthRR: GainNode;
   private pre: GainNode;
   private limiter: DynamicsCompressorNode;
+  private clipIn: GainNode;
   private clip: WaveShaperNode;
   private vinylGain: GainNode;
   private vinylSource: AudioBufferSourceNode | null = null;
@@ -247,7 +300,6 @@ export class MasterBus {
     this.high.type = 'highshelf';
     this.high.frequency.value = 9000;
     this.sat = c.createWaveShaper();
-    this.sat.oversample = '2x';
     this.sweep = c.createBiquadFilter();
     this.sweep.type = 'lowpass';
     this.sweep.frequency.value = 20000;
@@ -267,8 +319,10 @@ export class MasterBus {
     this.limiter.ratio.value = 20;
     this.limiter.attack.value = 0.001;
     this.limiter.release.value = 0.09;
+    this.clipIn = c.createGain();
+    this.clipIn.gain.value = 0.5;
     this.clip = c.createWaveShaper();
-    this.clip.oversample = '4x';
+    this.clip.oversample = 'none';
     this.output = c.createGain();
     this.analyser = c.createAnalyser();
     this.analyser.fftSize = 2048;
@@ -287,8 +341,8 @@ export class MasterBus {
     this.widthLR.connect(merge, 0, 1);
     merge.connect(this.pre);
     this.vinylGain.connect(this.pre);
-    this.pre.connect(this.limiter).connect(this.clip).connect(this.output);
-    this.output.connect(this.analyser);
+    this.pre.connect(this.limiter).connect(this.clipIn).connect(this.clip).connect(this.output);
+    if (!(ctx instanceof OfflineAudioContext)) this.output.connect(this.analyser);
     this.output.connect(destination);
   }
 
@@ -301,6 +355,7 @@ export class MasterBus {
     setSmooth(this.high.gain, m.eqHigh, c, immediate);
     if (Math.abs(m.saturation - this.lastSat) > 0.001) {
       this.sat.curve = m.saturation > 0.001 ? driveCurve(m.saturation * 0.5) : null;
+      this.sat.oversample = m.saturation > 0.001 ? '2x' : 'none';
       this.lastSat = m.saturation;
     }
     setSmooth(this.lofiLp.frequency, m.lofi > 0.001 ? 16000 - m.lofi * 11500 : 20000, c, immediate);
@@ -311,7 +366,7 @@ export class MasterBus {
     setSmooth(this.widthRL.gain, (1 - w) / 2, c, immediate);
     setSmooth(this.pre.gain, dbToGain(m.drive), c, immediate);
     const ceiling = Math.max(-12, Math.min(0, m.ceiling));
-    setSmooth(this.limiter.threshold, ceiling - 1.5, c, immediate);
+    setSmooth(this.limiter.threshold, ceiling - 2, c, immediate);
     if (ceiling !== this.lastCeiling) {
       this.clip.curve = clipCurve(dbToGain(ceiling));
       this.lastCeiling = ceiling;
@@ -323,9 +378,7 @@ export class MasterBus {
   /** Starts the vinyl crackle loop (only heard when lofi > 0). */
   startVinyl(at: number): void {
     if (this.lofi <= 0.001 || this.vinylSource) return;
-    const sr = this.ctx.sampleRate;
-    const silence = { sampleRate: sr, channels: [new Float32Array(sr * 4), new Float32Array(sr * 4)] };
-    const noise = vinylize(silence, { amount: Math.min(1, 0.4 + this.lofi), seed: 11, width: 0.6 });
+    const noise = vinylNoise(this.ctx.sampleRate, Math.min(1, 0.4 + this.lofi));
     const src = this.ctx.createBufferSource();
     src.buffer = toAudioBuffer(this.ctx, noise);
     src.loop = true;
@@ -391,10 +444,11 @@ export class FxBuses {
     this.delayB.connect(this.fbB).connect(this.toneB).connect(this.delayA);
   }
 
-  apply(fx: FxReturns, bpm: number, immediate = false): void {
+  /** reverbUsed: some heard track sends to the reverb (else it stays off). */
+  apply(fx: FxReturns, bpm: number, immediate: boolean, reverbUsed: boolean): void {
     const key = `${fx.reverbSize.toFixed(2)}|${fx.reverbTone.toFixed(2)}`;
-    if (key !== this.irKey) {
-      const ir = makeImpulse(this.ctx.sampleRate, Math.max(0.3, Math.min(8, fx.reverbSize)), fx.reverbTone);
+    if (reverbUsed && key !== this.irKey) {
+      const ir = impulse(this.ctx.sampleRate, Math.max(0.3, Math.min(8, fx.reverbSize)), fx.reverbTone);
       this.convolver.buffer = toAudioBuffer(this.ctx, ir);
       this.irKey = key;
     }
@@ -438,9 +492,9 @@ export class MixGraph {
 
   /**
    * Brings the graph in line with the project. `audible` overrides mute/solo
-   * (used to render stems).
+   * (stems); `onlyAudible` skips strips of silent tracks (offline renders).
    */
-  sync(project: Project, opts: { immediate?: boolean; audible?: Set<string>; neutralMaster?: boolean } = {}): void {
+  sync(project: Project, opts: { immediate?: boolean; audible?: Set<string>; neutralMaster?: boolean; onlyAudible?: boolean } = {}): void {
     const heard = opts.audible ?? audibleTracks(project);
     const ids = new Set(project.tracks.map((t) => t.id));
     for (const [id, strip] of this.strips) {
@@ -449,12 +503,18 @@ export class MixGraph {
         this.strips.delete(id);
       }
     }
-    for (const t of project.tracks) this.strip(t).apply(t.mixer, heard.has(t.id), opts.immediate);
+    let reverbUsed = false;
+    for (const t of project.tracks) {
+      if (opts.onlyAudible && !heard.has(t.id)) continue;
+      const strip = this.strip(t);
+      strip.apply(t.mixer, heard.has(t.id), opts.immediate);
+      if (strip.reverbSend > 0.001) reverbUsed = true;
+    }
     const master = opts.neutralMaster
       ? { ...project.master, glue: 0, drive: 0, saturation: 0, lofi: 0, eqLow: 0, eqHigh: 0, width: 1 }
       : project.master;
     this.master.apply(master, opts.immediate);
-    this.fx.apply(project.fx, project.bpm, opts.immediate);
+    this.fx.apply(project.fx, project.bpm, !!opts.immediate, reverbUsed);
   }
 
   duckAll(t: number, releaseSec: number): void {

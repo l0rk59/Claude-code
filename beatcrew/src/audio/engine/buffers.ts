@@ -16,6 +16,20 @@ export function fromAudioBuffer(buf: AudioBuffer): AudioData {
   return { sampleRate: buf.sampleRate, channels };
 }
 
+/** Synthesized drums are pure functions of their parameters: shared by every context. */
+const drumData = new Map<string, Float32Array>();
+
+function drumSamples(sound: DrumSound, sampleRate: number): Float32Array {
+  const key = `${drumKey(sound)}@${sampleRate}`;
+  let d = drumData.get(key);
+  if (!d) {
+    d = renderDrum(sound, sampleRate);
+    drumData.set(key, d);
+    if (drumData.size > 600) drumData.delete(drumData.keys().next().value!);
+  }
+  return d;
+}
+
 /** Audio buffers for one context: rendered drums, samples, noise. */
 export class BufferCache {
   private drums = new Map<string, AudioBuffer>();
@@ -28,7 +42,7 @@ export class BufferCache {
     const key = drumKey(sound);
     let b = this.drums.get(key);
     if (!b) {
-      const data = renderDrum(sound, this.ctx.sampleRate);
+      const data = drumSamples(sound, this.ctx.sampleRate);
       b = this.ctx.createBuffer(1, data.length, this.ctx.sampleRate);
       b.getChannelData(0).set(data);
       this.drums.set(key, b);

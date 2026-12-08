@@ -113,18 +113,26 @@ export async function autoMix(project: Project, genre: GenreProfile, ctx: AgentC
   const pattern = p.patterns.find((x) => x.id === patternId) ?? p.patterns[0];
   if (!ctx.render || !pattern) return { project: p, lines };
   const loud = new Map<string, number>();
-  for (const t of p.tracks) {
+  const toListen = p.tracks.filter((t) => (pattern.notes[t.id]?.length ?? 0) > 0);
+  const span = Math.min(pattern.length, 32);
+  // a few renders at a time: each offline context renders on its own thread
+  for (let i = 0; i < toListen.length; i += 3) {
     checkAborted(ctx.signal);
-    if (!(pattern.notes[t.id]?.length)) continue;
-    const audio = await ctx.render(p, { mode: 'pattern', patternId: pattern.id, loops: 1, tracks: new Set([t.id]), neutralMaster: true, sampleRate: 22050, tail: 0.5 });
-    const l = measureLoudness(audio).lufs;
-    if (l > -69) loud.set(t.id, l);
+    const batch = toListen.slice(i, i + 3);
+    const levels = await Promise.all(
+      batch.map(async (t) => {
+        const audio = await ctx.render!(p, { mode: 'pattern', patternId: pattern.id, loops: 1, toStep: span, tracks: new Set([t.id]), neutralMaster: true, sampleRate: 22050, tail: 0.3 });
+        return [t.id, measureLoudness(audio).lufs] as const;
+      }),
+    );
+    for (const [id, l] of levels) if (l > -69) loud.set(id, l);
   }
   if (loud.size === 0) return { project: p, lines };
   const kick = p.tracks.find((t) => t.role === 'kick' && loud.has(t.id));
   const refId = kick?.id ?? [...loud.entries()].sort((a, b) => b[1] - a[1])[0][0];
   const ref = loud.get(refId)!;
-  const refFader = -3;
+  // the kick sits at -6 dB: the mix keeps headroom for the master chain
+  const refFader = -6;
   const tracks = p.tracks.map((t) => {
     const l = loud.get(t.id);
     if (l === undefined) return t;
@@ -162,7 +170,7 @@ export async function autoMaster(project: Project, genre: GenreProfile, ctx: Age
   if (!ctx.render) return { project: p, lines };
   const patternId = p.patterns[0]?.id;
   const measure = async () => {
-    const audio = await ctx.render!(p, { mode: 'pattern', patternId, loops: 2, sampleRate: 44100, tail: 0.3 });
+    const audio = await ctx.render!(p, { mode: 'pattern', patternId, loops: 1, sampleRate: 22050, tail: 0.3 });
     return { loud: measureLoudness(audio), balance: spectralBalance(audio, 80) };
   };
   checkAborted(ctx.signal);
@@ -175,10 +183,10 @@ export async function autoMaster(project: Project, genre: GenreProfile, ctx: Age
   else if (lowShare < 0.35) master.eqLow = 1.5;
   if (m.balance.high + m.balance.air < 0.04 && genre.id !== 'lofi') master.eqHigh = 1.5;
   else if (m.balance.high + m.balance.air > 0.3) master.eqHigh = -1;
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 4; i++) {
     const delta = target - m.loud.lufs;
     if (Math.abs(delta) < 0.4) break;
-    master.drive = Math.max(-8, Math.min(14, master.drive + delta * (i === 0 ? 1 : 0.8)));
+    master.drive = Math.max(-20, Math.min(16, master.drive + delta * (i === 0 ? 1 : 0.85)));
     p = { ...p, master: { ...master } };
     checkAborted(ctx.signal);
     m = await measure();

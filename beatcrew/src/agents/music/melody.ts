@@ -263,5 +263,5 @@ export function generateMelody(key: KeySignature, chords: ChordInfo[], p: Melody
       bestInfo = `notes d'accord sur les temps forts ${(s.chordTones * 100).toFixed(0)} %, mouvement conjoint ${(s.stepwise * 100).toFixed(0)} %, ambitus ${s.span} demi-tons`;
     }
   }
-  return { notes: best, score: bestScore, report: `${drafts} brouillons, meilleur ${(bestScore * 100).toFixed(0)}/100 · ${bestInfo}` };
+  return { notes: best, score: bestScore, report: `${drafts} brouillons, meilleur ${Math.round(Math.min(1, bestScore) * 100)}/100 · ${bestInfo}` };
 }

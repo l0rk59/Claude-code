@@ -1,0 +1,12 @@
+{
+  "appId": "app.beatcrew.studio",
+  "appName": "BeatCrew",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#0b0d12",
+    "webContentsDebuggingEnabled": false
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

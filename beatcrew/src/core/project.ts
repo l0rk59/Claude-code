@@ -201,6 +201,8 @@ export function normalizeProject(raw: unknown): Project {
     master: { ...DEFAULT_MASTER, ...p.master },
     fx: { ...DEFAULT_FX, ...p.fx },
     chords: p.chords ?? {},
+    crew: p.crew,
+    library: Array.isArray(p.library) ? p.library : [],
     createdAt: p.createdAt ?? Date.now(),
     updatedAt: p.updatedAt ?? Date.now(),
   };

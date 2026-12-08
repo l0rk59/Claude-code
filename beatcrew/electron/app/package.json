@@ -1,0 +1,9 @@
+{
+  "name": "beatcrew",
+  "productName": "BeatCrew",
+  "version": "1.0.0",
+  "description": "BeatCrew : studio de beatmaking avec une équipe d'agents",
+  "author": "BeatCrew",
+  "license": "MIT",
+  "main": "main.cjs"
+}

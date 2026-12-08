@@ -1,0 +1,293 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { GENRES, MOODS } from '../../agents/genres';
+import { CREW, type AgentEvent, type AgentId, type Brief, type SamplingChoice, type Structure } from '../../agents/types';
+import { NOTE_NAMES_FR, SCALE_LABELS, keyLabel } from '../../core/theory';
+import type { ScaleName } from '../../core/types';
+import { askCrew, generateBeat, quickAction, stopCrew } from '../../state/session';
+import { useStore } from '../../state/store';
+import { modelInfo } from '../../agents/claude/models';
+import { Icon } from '../Icon';
+
+const QUICK: Array<{ id: Parameters<typeof quickAction>[0]; label: string }> = [
+  { id: 'drums', label: 'Nouvelle batterie' },
+  { id: 'bass', label: 'Nouvelle basse / 808' },
+  { id: 'melody', label: 'Nouvelle mélodie' },
+  { id: 'harmony', label: 'Nouveaux accords' },
+  { id: 'sample', label: 'Digger un sample' },
+  { id: 'song', label: 'Morceau complet' },
+  { id: 'mix', label: 'Refaire le mix' },
+  { id: 'master', label: 'Refaire le master' },
+];
+
+const SCALES: ScaleName[] = ['minor', 'major', 'harmonicMinor', 'dorian', 'phrygian', 'mixolydian', 'lydian'];
+
+function Avatar({ id, size }: { id: AgentId; size?: number }) {
+  const a = CREW[id];
+  return (
+    <div className="avatar" style={{ background: a.color, width: size, height: size }} aria-hidden="true">
+      {a.name.slice(0, 1)}
+    </div>
+  );
+}
+
+function Message({ e }: { e: AgentEvent }) {
+  const a = CREW[e.agent];
+  const cls = e.kind === 'tool' || e.kind === 'think' ? 'tool' : e.kind === 'warn' ? 'warn' : e.kind === 'error' ? 'error' : e.kind === 'done' ? 'done' : '';
+  return (
+    <div className="msg">
+      <Avatar id={e.agent} />
+      <div className={`bubble ${cls}`}>
+        {e.kind !== 'tool' && e.kind !== 'think' && (
+          <div className="who">
+            <b style={{ color: a.color }}>{a.name}</b> · {a.role}
+          </div>
+        )}
+        <p>{e.kind === 'tool' ? `${a.name} › ${e.text}` : e.kind === 'think' ? `${a.name} réfléchit…` : e.text}</p>
+        {(e.detail || e.kind === 'think') && e.detail && (
+          <details>
+            <summary>{e.kind === 'think' ? 'Voir sa réflexion' : 'Détails'}</summary>
+            <pre>{e.detail}</pre>
+          </details>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function AgentsView() {
+  const busy = useStore((s) => s.busy);
+  const log = useStore((s) => s.log);
+  const settings = useStore((s) => s.settings);
+  const usage = useStore((s) => s.usage);
+  const project = useStore((s) => s.project);
+  const [genre, setGenre] = useState(project.genre ?? 'trap');
+  const [mood, setMood] = useState(project.mood ?? 'sombre');
+  const [structure, setStructure] = useState<Structure>('song');
+  const [sampling, setSampling] = useState<SamplingChoice>('auto');
+  const [energy, setEnergy] = useState(0.6);
+  const [complexity, setComplexity] = useState(0.55);
+  const [prompt, setPrompt] = useState('');
+  const [autoBpm, setAutoBpm] = useState(true);
+  const [bpm, setBpm] = useState(140);
+  const [autoKey, setAutoKey] = useState(true);
+  const [keyRoot, setKeyRoot] = useState(5);
+  const [keyScale, setKeyScale] = useState<ScaleName>('minor');
+  const [chat, setChat] = useState('');
+  const feedRef = useRef<HTMLDivElement>(null);
+  const studioRef = useRef<HTMLDivElement>(null);
+  const claude = settings.agentMode === 'claude';
+  const claudeOk = claude && !!settings.apiKey;
+
+  useEffect(() => {
+    const el = feedRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [log.length]);
+
+  const active = useMemo(() => {
+    const set = new Set<AgentId>();
+    if (!busy) return set;
+    const now = Date.now();
+    for (let i = log.length - 1; i >= 0 && i >= log.length - 6; i--) if (now - log[i].time < 8000) set.add(log[i].agent);
+    return set;
+  }, [busy, log]);
+
+  const g = GENRES.find((x) => x.id === genre) ?? GENRES[0];
+
+  const start = () => {
+    const brief: Brief = {
+      genre,
+      mood,
+      structure,
+      sampling,
+      energy,
+      complexity,
+      prompt: prompt.trim() || undefined,
+      bpm: autoBpm ? undefined : bpm,
+      key: autoKey ? undefined : { root: keyRoot, scale: keyScale },
+    };
+    void generateBeat(brief);
+    // on a phone the studio is below the brief: show the crew at work
+    if (window.innerWidth < 1100) setTimeout(() => studioRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  };
+
+  const send = () => {
+    const t = chat.trim();
+    if (!t || busy) return;
+    setChat('');
+    void askCrew(t);
+  };
+
+  return (
+    <div className="view">
+      <div className="studio">
+        <div className="col" style={{ gap: 14 }}>
+          <div className="card col" style={{ gap: 12 }}>
+            <div className="row">
+              <h2 className="grow">Nouveau beat</h2>
+              <div className="seg" role="group" aria-label="Moteur des agents">
+                <button className={!claude ? 'on' : ''} onClick={() => useStore.getState().setSettings({ agentMode: 'local' })}>Local</button>
+                <button className={claude ? 'on' : ''} onClick={() => useStore.getState().setSettings({ agentMode: 'claude' })}>Claude</button>
+              </div>
+            </div>
+            <p className="small muted">
+              {claude
+                ? claudeOk
+                  ? `L’équipe locale fait un premier jet, puis Maestro (${modelInfo(settings.model).label}) et ses spécialistes le retravaillent selon ta demande.`
+                  : 'Le mode Claude a besoin de ta clé API Anthropic (Réglages). En attendant, l’équipe locale travaille seule.'
+                : 'L’équipe locale travaille sur l’appareil, sans connexion ni compte, en quelques secondes.'}
+            </p>
+            <textarea
+              placeholder="Décris ton beat (facultatif) : « un drill sombre avec un sample de chœur », « afro joyeux avec de la guitare à 104 BPM »…"
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              rows={2}
+            />
+            <div className="field">
+              <label>Style</label>
+              <div className="genres">
+                {GENRES.map((x) => (
+                  <button key={x.id} className={`genre ${genre === x.id ? 'on' : ''}`} onClick={() => setGenre(x.id)} title={x.description}>
+                    <b>{x.name}</b>
+                    <span>{x.bpm[0]}–{x.bpm[1]} BPM</span>
+                  </button>
+                ))}
+              </div>
+              <p className="tiny muted">{g.description}</p>
+            </div>
+            <div className="field">
+              <label>Ambiance</label>
+              <div className="row wrap">
+                {MOODS.map((m) => (
+                  <button key={m.id} className={`chip ${mood === m.id ? 'on' : ''}`} onClick={() => setMood(m.id)}>{m.label}</button>
+                ))}
+              </div>
+            </div>
+            <div className="row wrap" style={{ gap: 14 }}>
+              <div className="field">
+                <label>Structure</label>
+                <div className="seg">
+                  <button className={structure === 'loop' ? 'on' : ''} onClick={() => setStructure('loop')}>Boucle</button>
+                  <button className={structure === 'song' ? 'on' : ''} onClick={() => setStructure('song')}>Morceau complet</button>
+                </div>
+              </div>
+              <div className="field">
+                <label>Sample</label>
+                <div className="seg">
+                  <button className={sampling === 'auto' ? 'on' : ''} onClick={() => setSampling('auto')}>Auto</button>
+                  <button className={sampling === 'on' ? 'on' : ''} onClick={() => setSampling('on')}>Oui</button>
+                  <button className={sampling === 'off' ? 'on' : ''} onClick={() => setSampling('off')}>Non</button>
+                </div>
+              </div>
+            </div>
+            <div className="slider">
+              <span>Énergie</span>
+              <input type="range" min={0} max={1} step={0.01} value={energy} onChange={(e) => setEnergy(+e.target.value)} />
+              <span className="val">{Math.round(energy * 100)} %</span>
+            </div>
+            <div className="slider">
+              <span>Complexité</span>
+              <input type="range" min={0} max={1} step={0.01} value={complexity} onChange={(e) => setComplexity(+e.target.value)} />
+              <span className="val">{Math.round(complexity * 100)} %</span>
+            </div>
+            <div className="row wrap" style={{ gap: 14 }}>
+              <div className="row">
+                <button className={`chip ${autoBpm ? 'on' : ''}`} onClick={() => setAutoBpm(!autoBpm)}>Tempo auto</button>
+                {!autoBpm && <input className="input" type="number" min={50} max={220} value={bpm} onChange={(e) => setBpm(+e.target.value)} style={{ width: 80 }} aria-label="BPM" />}
+              </div>
+              <div className="row">
+                <button className={`chip ${autoKey ? 'on' : ''}`} onClick={() => setAutoKey(!autoKey)}>Tonalité auto</button>
+                {!autoKey && (
+                  <>
+                    <select value={keyRoot} onChange={(e) => setKeyRoot(+e.target.value)} aria-label="Tonique">
+                      {NOTE_NAMES_FR.map((n, i) => <option key={n} value={i}>{n}</option>)}
+                    </select>
+                    <select value={keyScale} onChange={(e) => setKeyScale(e.target.value as ScaleName)} aria-label="Gamme">
+                      {SCALES.map((s) => <option key={s} value={s}>{SCALE_LABELS[s]}</option>)}
+                    </select>
+                  </>
+                )}
+              </div>
+            </div>
+            {busy ? (
+              <button className="btn big danger" onClick={() => stopCrew()}>
+                <span className="spinner" /> Arrêter l’équipe
+              </button>
+            ) : (
+              <button className="btn big primary" onClick={start}>
+                <Icon name="agents" /> Lancer l’équipe
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="col" style={{ gap: 14 }}>
+          <div className="card">
+            <div className="row">
+              <h3 className="grow">L’équipe</h3>
+              {project.genre && (
+                <span className="badge">
+                  {project.name} · {GENRES.find((x) => x.id === project.genre)?.name} · {Math.round(project.bpm)} BPM · {keyLabel(project.key)}
+                </span>
+              )}
+            </div>
+            <div className="crew" style={{ marginTop: 10 }}>
+              {(Object.keys(CREW) as AgentId[]).map((id) => (
+                <div key={id} className={`agent ${active.has(id) ? 'active' : ''}`} title={CREW[id].skills}>
+                  <Avatar id={id} />
+                  <div className="who">
+                    <b>{CREW[id].name}</b>
+                    <span>{CREW[id].role}</span>
+                  </div>
+                  {active.has(id) && <span className="pulse" />}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="card col" style={{ gap: 10 }} ref={studioRef}>
+            <div className="row">
+              <h3 className="grow">Studio</h3>
+              {claude && usage.cost > 0 && (
+                <span className="usage">
+                  {Math.round((usage.input + usage.cacheRead + usage.cacheWrite) / 1000)}k jetons lus · {Math.round(usage.output / 1000)}k écrits · ~{usage.cost.toFixed(2)} $
+                </span>
+              )}
+              {log.length > 0 && !busy && <button className="btn small ghost" onClick={() => useStore.getState().clearLog()}>Effacer</button>}
+            </div>
+            <div className="feed" ref={feedRef} aria-live="polite">
+              {log.length === 0 && (
+                <div className="empty">
+                  <p>Choisis un style et lance l’équipe : chaque agent te dira ce qu’il fait.</p>
+                  <p className="small" style={{ marginTop: 6 }}>Ensuite, demande des changements comme à un producteur : « plus de rolls », « 808 qui glisse », « mets-le en Sol mineur »…</p>
+                </div>
+              )}
+              {log.map((e) => <Message key={e.id} e={e} />)}
+            </div>
+            <div className="row wrap">
+              {QUICK.map((q) => (
+                <button key={q.id} className="chip" disabled={busy} onClick={() => void quickAction(q.id)}>{q.label}</button>
+              ))}
+            </div>
+            <div className="chatbar">
+              <textarea
+                placeholder={claudeOk ? 'Demande ce que tu veux à Maestro et son équipe…' : 'Demande un changement : « plus sombre », « refais la batterie avec plus de rolls », « passe à 150 bpm »…'}
+                value={chat}
+                onChange={(e) => setChat(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    send();
+                  }
+                }}
+                rows={1}
+              />
+              <button className="btn primary icon" disabled={busy || !chat.trim()} onClick={send} aria-label="Envoyer">
+                <Icon name="send" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

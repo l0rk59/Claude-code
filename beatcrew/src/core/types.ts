@@ -331,6 +331,8 @@ export interface Project {
   /** progression per pattern id, written by the harmony agent */
   chords: Record<string, ChordInfo[]>;
   crew?: CrewMeta;
+  /** ids of the samples in this project's library */
+  library?: string[];
   createdAt: number;
   updatedAt: number;
 }

@@ -299,7 +299,7 @@ export function generateDrums(genre: GenreProfile, tracks: DrumTrackRef[], p: Dr
   }
   const result = best!;
   const parts = [
-    `${takes} prises, meilleure note ${(bestScore * 100).toFixed(0)}/100`,
+    `${takes} prises, meilleure note ${Math.round(Math.min(1, bestScore) * 100)}/100`,
     ...bestNotes,
     result.rolls ? `${result.rolls} roll${result.rolls > 1 ? 's' : ''} de hi-hat` : '',
     result.fills ? `${result.fills} fill${result.fills > 1 ? 's' : ''}` : '',
