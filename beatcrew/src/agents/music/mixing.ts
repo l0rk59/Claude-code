@@ -186,7 +186,7 @@ export async function autoMaster(project: Project, genre: GenreProfile, ctx: Age
   for (let i = 0; i < 4; i++) {
     const delta = target - m.loud.lufs;
     if (Math.abs(delta) < 0.4) break;
-    master.drive = Math.max(-20, Math.min(16, master.drive + delta * (i === 0 ? 1 : 0.85)));
+    master.drive = Math.round(Math.max(-20, Math.min(16, master.drive + delta * (i === 0 ? 1 : 0.85))) * 10) / 10;
     p = { ...p, master: { ...master } };
     checkAborted(ctx.signal);
     m = await measure();

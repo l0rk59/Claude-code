@@ -168,7 +168,7 @@ export function TrackEditor({ track }: { track: Track }) {
         )}
 
         <Section title="Mixage">
-          <Slider label="Volume" value={m.volume} min={-40} max={6} step={0.5} fmt={(v) => `${v > 0 ? '+' : ''}${v} dB`} onChange={(v) => edit(id, 'vol', (t) => { t.mixer.volume = v; })} />
+          <Slider label="Volume" value={m.volume} min={-40} max={6} step={0.5} fmt={(v) => `${v > 0 ? '+' : ''}${v.toFixed(1)} dB`} onChange={(v) => edit(id, 'vol', (t) => { t.mixer.volume = v; })} />
           <Slider label="Panoramique" value={m.pan} min={-1} max={1} fmt={(v) => (Math.abs(v) < 0.02 ? 'C' : v < 0 ? `G${Math.round(-v * 100)}` : `D${Math.round(v * 100)}`)} onChange={(v) => edit(id, 'pan', (t) => { t.mixer.pan = v; })} />
           <Slider label="Reverb" value={m.reverb} min={0} max={1} fmt={pct} onChange={(v) => edit(id, 'rvb', (t) => { t.mixer.reverb = v; })} />
           <Slider label="Delay" value={m.delay} min={0} max={1} fmt={pct} onChange={(v) => edit(id, 'dly', (t) => { t.mixer.delay = v; })} />

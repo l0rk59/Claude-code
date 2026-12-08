@@ -43,7 +43,7 @@ function Strip({ track, selected }: { track: Track; selected: boolean }) {
         <input type="range" min={-40} max={6} step={0.5} value={m.volume} onChange={(e) => setMix(track.id, 'vol', (t) => { t.mixer.volume = +e.target.value; })} aria-label={`Volume ${track.name}`} />
         <div className="meter"><i ref={meter} style={{ height: 0 }} /></div>
       </div>
-      <div className="db">{m.volume > 0 ? '+' : ''}{m.volume} dB</div>
+      <div className="db">{m.volume > 0 ? '+' : ''}{m.volume.toFixed(1)} dB</div>
       <label>Pan</label>
       <input type="range" min={-1} max={1} step={0.01} value={m.pan} onChange={(e) => setMix(track.id, 'pan', (t) => { t.mixer.pan = +e.target.value; })} onDoubleClick={() => setMix(track.id, 'pan', (t) => { t.mixer.pan = 0; })} aria-label="Panoramique" />
       <label>Reverb</label>
@@ -89,15 +89,15 @@ function MasterPanel() {
           <h3 className="grow">Master</h3>
           <div className="meter" style={{ height: 40, width: 10 }}><i ref={meter} style={{ height: 0 }} /></div>
         </div>
-        <Slider label="Volume" value={master.volume} min={-24} max={6} step={0.5} fmt={(v) => `${v} dB`} onChange={(v) => up('vol', (p) => { p.master.volume = v; })} />
-        <Slider label="Gain limiteur" value={master.drive} min={-12} max={18} step={0.5} fmt={(v) => `${v > 0 ? '+' : ''}${v} dB`} onChange={(v) => up('drive', (p) => { p.master.drive = v; })} />
+        <Slider label="Volume" value={master.volume} min={-24} max={6} step={0.5} fmt={(v) => `${v.toFixed(1)} dB`} onChange={(v) => up('vol', (p) => { p.master.volume = v; })} />
+        <Slider label="Gain limiteur" value={master.drive} min={-20} max={18} step={0.5} fmt={(v) => `${v > 0 ? '+' : ''}${v.toFixed(1)} dB`} onChange={(v) => up('drive', (p) => { p.master.drive = v; })} />
         <Slider label="Plafond" value={master.ceiling} min={-6} max={0} step={0.1} fmt={(v) => `${v.toFixed(1)} dB`} onChange={(v) => up('ceil', (p) => { p.master.ceiling = v; })} />
         <Slider label="Glue" value={master.glue} min={0} max={1} fmt={pct} onChange={(v) => up('glue', (p) => { p.master.glue = v; })} />
         <Slider label="Saturation" value={master.saturation} min={0} max={1} fmt={pct} onChange={(v) => up('sat', (p) => { p.master.saturation = v; })} />
         <Slider label="Vinyle" value={master.lofi} min={0} max={1} fmt={pct} onChange={(v) => up('lofi', (p) => { p.master.lofi = v; })} />
         <Slider label="Largeur" value={master.width} min={0} max={2} fmt={pct} onChange={(v) => up('width', (p) => { p.master.width = v; })} />
-        <Slider label="Graves" value={master.eqLow} min={-12} max={12} step={0.5} fmt={(v) => `${v} dB`} onChange={(v) => up('eql', (p) => { p.master.eqLow = v; })} />
-        <Slider label="Aigus" value={master.eqHigh} min={-12} max={12} step={0.5} fmt={(v) => `${v} dB`} onChange={(v) => up('eqh', (p) => { p.master.eqHigh = v; })} />
+        <Slider label="Graves" value={master.eqLow} min={-12} max={12} step={0.5} fmt={(v) => `${v.toFixed(1)} dB`} onChange={(v) => up('eql', (p) => { p.master.eqLow = v; })} />
+        <Slider label="Aigus" value={master.eqHigh} min={-12} max={12} step={0.5} fmt={(v) => `${v.toFixed(1)} dB`} onChange={(v) => up('eqh', (p) => { p.master.eqHigh = v; })} />
         <div className="row wrap">
           <button className="btn small" onClick={() => void measure()} disabled={measuring}>{measuring ? <span className="spinner" /> : <Icon name="info" />} Mesurer le volume</button>
           <button className="btn small accent" onClick={() => void quickAction('master')}><Icon name="wand" /> Master auto</button>
