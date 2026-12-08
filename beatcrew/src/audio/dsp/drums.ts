@@ -100,8 +100,9 @@ export function renderDrum(p: DrumSound, sr: number): Float32Array {
       const out = new Float32Array(n);
       const f1 = 185 * tune;
       const f2 = 330 * tune;
-      const hp = new Biquad('highpass', 1400 + p.tone * 2600, 0.7, sr);
-      const pk = new Biquad('peaking', 5200 + p.tone * 1500, 0.9, sr, 4);
+      const hp = new Biquad('highpass', 900 + p.tone * 1400, 0.7, sr);
+      const lpw = new Biquad('lowpass', 6500 + p.tone * 5000, 0.7, sr);
+      const pk = new Biquad('peaking', 3000 + p.tone * 1500, 0.9, sr, 3);
       const tauBody = 0.055 * decay;
       const tauNoise = 0.085 * decay + 0.025;
       let ph1 = 0;
@@ -112,9 +113,9 @@ export function renderDrum(p: DrumSound, sr: number): Float32Array {
         ph1 += (TWO_PI * f1 * drop) / sr;
         ph2 += (TWO_PI * f2 * drop) / sr;
         const body = (Math.sin(ph1) * 0.7 + Math.sin(ph2) * 0.45) * Math.exp(-t / tauBody);
-        const wires = pk.process(hp.process(noise())) * Math.exp(-t / tauNoise);
+        const wires = pk.process(lpw.process(hp.process(noise()))) * Math.exp(-t / tauNoise);
         const click = noise() * Math.exp(-t / 0.002) * p.punch * 0.5;
-        out[i] = body * (1.05 - p.noise * 0.55) + wires * (0.35 + p.noise * 0.9) + click;
+        out[i] = body * (1.2 - p.noise * 0.5) + wires * (0.3 + p.noise * 0.8) + click;
       }
       return finish(out, sr, level, p.drive);
     }

@@ -458,8 +458,10 @@ export type HitClass = 'kick' | 'snare' | 'hat' | 'other';
 /** Rough drum-hit class from a short segment (used to chop breaks). */
 export function classifyHit(audio: AudioData): HitClass {
   const b = spectralBalance(audio, 20);
+  const body = b.sub + b.low + b.mid;
   if (b.sub + b.low > 0.55 && b.centroid < 900) return 'kick';
-  if (b.high + b.air > 0.6 && b.centroid > 5000) return 'hat';
-  if (b.mid + b.high > 0.45 && b.centroid > 1000) return 'snare';
+  if (body < 0.05 && b.air > 0.6) return 'hat';
+  if (b.high + b.air > 0.25 && b.low + b.mid > 0.06) return 'snare';
+  if (b.mid + b.high > 0.6 && b.centroid > 1500) return 'snare';
   return 'other';
 }
