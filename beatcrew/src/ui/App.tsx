@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useStore, type View } from '../state/store';
 import { stopCrew } from '../state/session';
 import { Icon, Logo } from './Icon';
@@ -54,6 +54,12 @@ export function App() {
   const toasts = useStore((s) => s.toasts);
   const busy = useStore((s) => s.busy);
   const busyLabel = useStore((s) => s.busyLabel);
+  const mainRef = useRef<HTMLElement>(null);
+
+  // every screen opens at its top (the scroll area is shared)
+  useEffect(() => {
+    mainRef.current?.scrollTo(0, 0);
+  }, [view]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -89,7 +95,7 @@ export function App() {
           </button>
         ))}
       </nav>
-      <main className="main">
+      <main className="main" ref={mainRef}>
         {DEMO && (
           <div className="demo-banner">
             Démo web : les agents locaux, le séquenceur, le piano roll, les pads, le sampler (import de sons, digger) et le mixeur marchent ici. Exports, micro et agents Claude sont dans l’app Android et Windows.
