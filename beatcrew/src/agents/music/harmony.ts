@@ -87,6 +87,10 @@ export function generateProgression(genre: GenreProfile, key: KeySignature, p: H
     if (choice < 0.4) specs[i] = { ...s, degree: (s.degree + 2) % 7, scale: undefined };
     else if (choice < 0.7) specs[i] = { ...s, sus: rng.pick([2, 4] as const), size: 3 };
     else specs[i] = { ...s, size: Math.min(5, (s.size ?? 3) + 1) };
+    // a substitution that lands on its neighbour's root adds nothing: keep the original
+    const root = (sp: ChordSpec) => buildTemplateChord(key, sp, genre.id).tones[0];
+    const r = root(specs[i]);
+    if (r === root(specs[i - 1]) || (i + 1 < specs.length && r === root(specs[i + 1]))) specs[i] = s;
   }
   const n = specs.length;
   const barsPer = Math.max(1, Math.floor(p.bars / n));
