@@ -14,7 +14,7 @@ import { digRecord } from '../../agents/music/digger';
 import type { DigStyle } from '../../agents/genres';
 import { useStore, currentPattern } from '../../state/store';
 import { importAudio } from '../../state/files';
-import { pickFile } from '../../platform';
+import { pickFile, confirmAction } from '../../platform';
 import { useFrame, useSamples } from '../hooks';
 import { Icon } from '../Icon';
 
@@ -251,7 +251,7 @@ export function SamplerView() {
       toast('Ce sample est utilisé par une piste : supprime d’abord la piste.', 'error');
       return;
     }
-    if (confirm(`Supprimer « ${sel.name} » ?`)) samples.remove(sel.id);
+    if (confirmAction(`Supprimer « ${sel.name} » ?`)) samples.remove(sel.id);
   };
 
   const dur = entry ? durationOf(entry.data) : 0;

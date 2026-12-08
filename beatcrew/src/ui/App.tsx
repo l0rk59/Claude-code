@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useStore, type View } from '../state/store';
 import { stopCrew } from '../state/session';
 import { Icon, Logo } from './Icon';
+import { DEMO } from '../platform';
 import { Transport, togglePlay } from './Transport';
 import { AgentsView } from './views/AgentsView';
 import { SequencerView } from './views/SequencerView';
@@ -89,6 +90,11 @@ export function App() {
         ))}
       </nav>
       <main className="main">
+        {DEMO && (
+          <div className="demo-banner">
+            Démo web : les agents locaux, le séquenceur, le piano roll, les pads, le sampler (import de sons, digger) et le mixeur marchent ici. Exports, micro et agents Claude sont dans l’app Android et Windows.
+          </div>
+        )}
         <CurrentView view={view} />
       </main>
       {busy && view !== 'agents' && (

@@ -19,3 +19,4 @@ docs/screenshots/*
 !docs/screenshots/desktop-6-mixeur.png
 !docs/screenshots/mobile-1-agents.png
 !docs/screenshots/mobile-3-sequenceur.png
+dist-demo/

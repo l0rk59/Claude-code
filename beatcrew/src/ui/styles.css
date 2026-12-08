@@ -264,3 +264,5 @@ input[type='range']::-moz-range-thumb { width: 14px; height: 14px; border-radius
 .progress { height: 6px; border-radius: 4px; background: var(--panel3); overflow: hidden; }
 .progress i { display: block; height: 100%; background: var(--accent-2); }
 .keyboard-hint { font-size: 0.72rem; color: var(--faint); }
+
+.demo-banner { margin: 12px 16px 0; padding: 9px 13px; border-radius: 10px; border: 1px solid #3a3170; background: #1c1838; color: var(--muted); font-size: 0.82rem; line-height: 1.4; }

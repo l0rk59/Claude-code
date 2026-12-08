@@ -6,7 +6,7 @@ import { useStore } from '../../state/store';
 import { db, type ProjectInfo } from '../../state/db';
 import { exportMidi, exportProjectFile, exportStems, exportWav, importAudio } from '../../state/files';
 import { importProject, newEmptyProject, openStoredProject, saveNow } from '../../state/session';
-import { pickFile, platform } from '../../platform';
+import { pickFile, platform, confirmAction } from '../../platform';
 import { Icon } from '../Icon';
 
 export function ProjectView() {
@@ -113,7 +113,7 @@ export function ProjectView() {
               <>
                 <button className="btn small" onClick={() => void run('Ouverture…', async () => { await openStoredProject(p.id); })}>Ouvrir</button>
                 <button className="btn icon small danger" aria-label="Supprimer" onClick={() => {
-                  if (confirm(`Supprimer « ${p.name} » ?`)) void db.deleteProject(p.id).then(refresh);
+                  if (confirmAction(`Supprimer « ${p.name} » ?`)) void db.deleteProject(p.id).then(refresh);
                 }}><Icon name="trash" /></button>
               </>
             )}

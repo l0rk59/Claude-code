@@ -9,6 +9,20 @@ import { renderProject } from './audio/engine/render';
 import { samples } from './audio/samples';
 import { generateBeat, askCrew } from './state/session';
 
+// Browsers and the Android WebView only let audio start inside a user
+// gesture: the first touch anywhere creates and resumes the audio context,
+// so playback started later (after the agents finish) is heard.
+const unlock = () => {
+  void engine.ensure().then((ctx) => {
+    if (ctx.state === 'running') {
+      window.removeEventListener('pointerdown', unlock, true);
+      window.removeEventListener('keydown', unlock, true);
+    }
+  });
+};
+window.addEventListener('pointerdown', unlock, true);
+window.addEventListener('keydown', unlock, true);
+
 // a small handle for automated checks and debugging from the console
 (window as unknown as Record<string, unknown>).__beatcrew = { useStore, engine, renderProject, samples, generateBeat, askCrew };
 

@@ -5,6 +5,7 @@ import { midiToName } from '../core/theory';
 import { engine } from '../audio/engine/engine';
 import { useStore } from '../state/store';
 import { useSamples } from './hooks';
+import { confirmAction } from '../platform';
 import { Icon } from './Icon';
 
 export function Slider(props: { label: string; value: number; min: number; max: number; step?: number; fmt?: (v: number) => string; onChange: (v: number) => void }) {
@@ -46,7 +47,7 @@ export function TrackEditor({ track }: { track: Track }) {
   const pct = (v: number) => `${Math.round(v * 100)} %`;
 
   const remove = () => {
-    if (!confirm(`Supprimer la piste « ${track.name} » ?`)) return;
+    if (!confirmAction(`Supprimer la piste « ${track.name} » ?`)) return;
     useStore.getState().update((p) => {
       p.tracks = p.tracks.filter((t) => t.id !== id);
       for (const pt of p.patterns) delete pt.notes[id];

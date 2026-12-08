@@ -13,6 +13,7 @@ import type { Workspace } from '../agents/claude/tools';
 import { useStore } from './store';
 import { db } from './db';
 import { unpackProject } from './files';
+import { DEMO } from '../platform';
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 const savedSampleVersions = new Map<string, number>();
@@ -138,7 +139,7 @@ export function stopCrew(): void {
 
 function claudeReady(): boolean {
   const s = useStore.getState().settings;
-  return s.agentMode === 'claude' && !!s.apiKey;
+  return !DEMO && s.agentMode === 'claude' && !!s.apiKey;
 }
 
 function getCrew(ctx: AgentContext): ClaudeCrew {

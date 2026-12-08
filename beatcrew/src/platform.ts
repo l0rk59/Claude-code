@@ -15,6 +15,19 @@ declare global {
   }
 }
 
+/** Web demo build (published as a Claude artifact): no downloads, no network, no microphone. */
+export const DEMO = import.meta.env.VITE_DEMO === '1';
+
+/** confirm() is refused inside sandboxed frames: the demo asks nothing. */
+export function confirmAction(message: string): boolean {
+  if (DEMO) return true;
+  try {
+    return window.confirm(message);
+  } catch {
+    return true;
+  }
+}
+
 export const platform = {
   isElectron: typeof window !== 'undefined' && !!window.beatcrewNative,
   isAndroid: Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android',
@@ -38,6 +51,7 @@ function toBase64(bytes: Uint8Array): string {
  * where it went (or null if cancelled).
  */
 export async function saveFile(name: string, data: Uint8Array, mime: string): Promise<string | null> {
+  if (DEMO) throw new Error('Les exports se font dans l’app Android ou Windows : cette démo web ne peut pas télécharger de fichiers.');
   if (window.beatcrewNative) {
     return window.beatcrewNative.saveFile(name, data);
   }

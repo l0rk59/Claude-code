@@ -4,6 +4,7 @@ import type { AudioData } from '../core/types';
 import { decodeWav } from './dsp/wav';
 import { fromAudioBuffer } from './engine/buffers';
 import { engine } from './engine/engine';
+import { DEMO } from '../platform';
 
 export async function decodeAudioBytes(bytes: ArrayBuffer): Promise<AudioData> {
   const wav = decodeWav(new Uint8Array(bytes));
@@ -28,7 +29,7 @@ export class MicRecorder {
   startedAt = 0;
 
   static supported(): boolean {
-    return typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';
+    return !DEMO && typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';
   }
 
   async start(): Promise<void> {

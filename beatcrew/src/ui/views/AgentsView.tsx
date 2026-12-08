@@ -7,6 +7,7 @@ import { askCrew, generateBeat, quickAction, stopCrew } from '../../state/sessio
 import { useStore } from '../../state/store';
 import { modelInfo } from '../../agents/claude/models';
 import { Icon } from '../Icon';
+import { DEMO } from '../../platform';
 
 const QUICK: Array<{ id: Parameters<typeof quickAction>[0]; label: string }> = [
   { id: 'drums', label: 'Nouvelle batterie' },
@@ -75,7 +76,7 @@ export function AgentsView() {
   const [chat, setChat] = useState('');
   const feedRef = useRef<HTMLDivElement>(null);
   const studioRef = useRef<HTMLDivElement>(null);
-  const claude = settings.agentMode === 'claude';
+  const claude = !DEMO && settings.agentMode === 'claude';
   const claudeOk = claude && !!settings.apiKey;
 
   useEffect(() => {
@@ -126,7 +127,7 @@ export function AgentsView() {
               <h2 className="grow">Nouveau beat</h2>
               <div className="seg" role="group" aria-label="Moteur des agents">
                 <button className={!claude ? 'on' : ''} onClick={() => useStore.getState().setSettings({ agentMode: 'local' })}>Local</button>
-                <button className={claude ? 'on' : ''} onClick={() => useStore.getState().setSettings({ agentMode: 'claude' })}>Claude</button>
+                <button className={claude ? 'on' : ''} disabled={DEMO} title={DEMO ? 'Disponible dans l’app Android ou Windows' : undefined} onClick={() => useStore.getState().setSettings({ agentMode: 'claude' })}>Claude</button>
               </div>
             </div>
             <p className="small muted">
