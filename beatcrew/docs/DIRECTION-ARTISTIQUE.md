@@ -53,13 +53,14 @@ Il y a 32 lanes réparties sur les 15 styles. Elles sont choisies selon l'ambian
 - **Répéter, puis développer.** La mesure 2 est une séquence du motif (même dessin, déplacé avec l'accord) ou le même rythme sur d'autres notes. La mesure 3 reprend la mesure 1 telle quelle si elle sonne juste sur le nouvel accord. C'est ce qui rend un refrain mémorisable.
 - **Squelette puis remplissage.** Les temps forts reçoivent une note de l'accord, sur une courbe en arche avec un seul sommet. Les notes faibles relient ces points de quatre façons : marche conjointe, note répétée, arpège de l'accord, broderie. Chaque mélodie a son propre dosage, sa personnalité.
 - **La gamme de l'accord.** Les notes de passage viennent de la gamme de l'accord qui sonne à ce moment. Si l'accord contient une note étrangère à la tonalité (la sensible d'un accord de dominante, un accord emprunté), elle remplace la note de la gamme à un demi-ton. Les notes situées un demi-ton au-dessus d'une note de l'accord sont évitées sur les croches.
+- **Lâcher avant le changement d'accord.** Une note tenue par-dessus un changement d'accord doit appartenir au nouvel accord ; sinon elle est relâchée juste avant, comme le ferait un musicien. Une note qui commence entre deux temps mais sonne encore sur le temps suivant est jugée comme une note de temps fort.
 - **Couplet et pont.** Le couplet garde l'ossature du refrain (les notes sur les temps), plus douce, pour laisser la place à une voix. Le pont développe le motif sur la grille contrastée, en descendant.
 - **Contre-chant.** Il répond dans les silences de la mélodie, en notes longues sur les notes-guides des accords (tierces, septièmes), à une quinte au moins d'écart de registre, et reste consonant (tierces, sixtes) avec ce que la mélodie tient.
 
 ### Basse (Subby, `bass.ts`)
 
 - **La basse tombe avec le kick** dans les styles 808 (trap, R&B, afro-trap, phonk, rage, jersey club) et dembow (reggaeton).
-- **Notes de l'accord sur les temps**, y compris pour la 808 drill qui marche dans la gamme entre deux temps.
+- **Notes de l'accord sur les temps**, y compris pour la 808 drill qui marche dans la gamme entre deux temps : toute note de basse qui commence sur un temps, ou qui sonne encore sur le temps suivant, est une note de l'accord ; entre les temps, une note de la gamme de l'accord.
 - **Couplet allégé, pont tenu.** Le couplet perd quelques notes ; dans les parties qui respirent (pont, break, intro), la basse tient une fondamentale par accord.
 - **Fin de partie.** La 808 monte d'une octave et glisse vers la note du refrain ; les autres basses jouent une note d'approche chromatique.
 
@@ -67,7 +68,7 @@ Il y a 32 lanes réparties sur les 15 styles. Elles sont choisies selon l'ambian
 
 - **Un motif de base** d'une mesure (ou du pattern de deux mesures du style) se répète : c'est l'identité du groove.
 - **Une réponse** : la deuxième mesure de chaque paire peut changer un seul détail, décidé une fois, qui revient à chaque fois.
-- **Fin de phrase** : la mesure 4 bouge un peu, la mesure 8 a un vrai fill. Dans les styles organiques, les fills viennent de vrais batteurs (snare, toms, kick).
+- **Fin de phrase** : la mesure 4 bouge un peu, la mesure 8 a un vrai fill. Dans les styles organiques, les fills viennent de vrais batteurs (snare, toms, kick). La fin d'une partie est toujours marquée sur le kick ou la caisse claire, même dans un beat « simple ».
 - **Mesure de contrôle** : entre 20 % et 60 % des mesures de kick et caisse claire changent par rapport à deux mesures avant. Moins, c'est une machine ; plus, le groove n'a plus d'identité.
 - **Les hi-hats** : rolls à la fin des unités de deux mesures, changement de motif à mi-partie (couplet 2, drops).
 - **Le placement et les nuances** viennent des modèles appris sur de vrais batteurs (voir §5).
@@ -171,4 +172,7 @@ Chaque note est calculée une fois tous les trois demi-tons, en deux nuances, pu
 - Écrire des paroles ou chanter.
 - Imiter un artiste nommé (aucun « type beat » au nom d'un artiste n'est produit : voir `docs/JURIDIQUE.md`).
 - Séparer les pistes d'un morceau existant (stems) ou jouer des plugins VST.
-- Apprendre vos goûts au fil des générations (prévu : voir `docs/INGENIERIE.md`).
+
+## 9. Vos goûts
+
+Après chaque beat, « J'aime » ou « Pas pour moi » met à jour, pour le style, un score par lane et par instrument, et le tempo des beats gardés (`src/agents/taste.ts`). Visio s'en sert pour les beats suivants : une lane aimée six fois devient environ quinze fois plus probable, une lane rejetée devient rare, et le tempo se rapproche de vos tempos préférés. Tout reste sur l'appareil ; Réglages → Tes goûts permet de tout effacer.

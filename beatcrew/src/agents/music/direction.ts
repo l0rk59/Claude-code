@@ -8,6 +8,7 @@ import type { ArtDirection, PartKind, SectionFx, TrackRole } from '../../core/ty
 import type { Rng } from '../../core/random';
 import type { ChordRhythm, GenreProfile, MelodyStyle } from '../genres';
 import { grooveFamily, type Feel, type GrooveFamily } from './groove';
+import type { TasteBias } from '../taste';
 
 export interface Lane {
   name: string;
@@ -301,6 +302,8 @@ export interface DirectionOptions {
   melodyPreset?: string;
   /** the beat is built around a melodic sample */
   melodicSample?: boolean;
+  /** what the user liked before */
+  taste?: TasteBias;
 }
 
 /** The song form of a style (or the 8-bar loop). */
@@ -316,17 +319,18 @@ export function feelOf(genreId: string): Feel {
   return FEELS[genreId] ?? FEELS.trap;
 }
 
-function pickLane(genre: GenreProfile, mood: string, rng: Rng): Lane {
+function pickLane(genre: GenreProfile, mood: string, rng: Rng, taste?: TasteBias): Lane {
   const lanes = LANES[genre.id] ?? [];
   if (lanes.length === 0) {
     return { name: genre.name, moods: [], palette: {}, color: [mood], signature: genre.description };
   }
-  return rng.weighted(lanes.map((l) => [l, l.moods.length === 0 ? 1 : l.moods.includes(mood) ? 4 : 0.5] as const));
+  return rng.weighted(lanes.map((l) => [l, (l.moods.length === 0 ? 1 : l.moods.includes(mood) ? 4 : 0.5) * (taste?.lanes[l.name] ?? 1)] as const));
 }
 
-function pickFrom(list: string[] | undefined, fallback: string[] | undefined, rng: Rng): string | undefined {
+function pickFrom(list: string[] | undefined, fallback: string[] | undefined, rng: Rng, taste?: TasteBias): string | undefined {
   const pool = list && list.length ? list : fallback;
-  return pool && pool.length ? rng.pick(pool) : undefined;
+  if (!pool || pool.length === 0) return undefined;
+  return rng.weighted(pool.map((x) => [x, taste?.presets[x] ?? 1] as const));
 }
 
 /** Describes the song plan in one line: "Intro filtrée → Refrain (plein) → ..." */
@@ -351,10 +355,10 @@ function planLine(form: Form): string[] {
 
 /** Visio writes the art direction of a new beat. */
 export function planDirection(genre: GenreProfile, mood: string, rng: Rng, o: DirectionOptions): Direction {
-  const lane = pickLane(genre, mood, rng);
-  const melody = o.melodyPreset ?? pickFrom(lane.palette.melody, genre.melody?.presets, rng);
-  const chords = pickFrom(lane.palette.chords, genre.chords?.presets, rng);
-  const counterPreset = pickFrom(lane.palette.counter, genre.counter?.presets, rng);
+  const lane = pickLane(genre, mood, rng, o.taste);
+  const melody = o.melodyPreset ?? pickFrom(lane.palette.melody, genre.melody?.presets, rng, o.taste);
+  const chords = pickFrom(lane.palette.chords, genre.chords?.presets, rng, o.taste);
+  const counterPreset = pickFrom(lane.palette.counter, genre.counter?.presets, rng, o.taste);
   const feel = { ...feelOf(genre.id) };
   // a busier, more adventurous brief loosens the drummer a little
   feel.loose = Math.min(1, feel.loose * (0.8 + o.complexity * 0.4));

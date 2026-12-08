@@ -167,12 +167,17 @@ export async function produceBeat(brief: Brief, ctx: AgentContext): Promise<Proj
 
   // 0. art direction
   log('director', 'start', 'J’écris la direction artistique avant que quiconque joue une note…');
-  const dir = planDirection(genre, mood, rng, { energy, complexity, structure: brief.structure, melodyPreset: hints.melodyPreset, melodicSample });
+  const dir = planDirection(genre, mood, rng, { energy, complexity, structure: brief.structure, melodyPreset: hints.melodyPreset, melodicSample, taste: brief.taste });
+  if (brief.taste && (Object.keys(brief.taste.lanes).length || Object.keys(brief.taste.presets).length)) {
+    log('director', 'info', 'Je tiens compte de tes avis précédents sur ce style (sous-styles, instruments et tempo que tu as aimés).');
+  }
   let bpm = brief.bpm ?? hints.bpm;
   if (!bpm) {
     const [lo, hi] = genre.bpm;
     const moodShift = mood === 'chill' || mood === 'planant' || mood === 'mélancolique' ? -0.15 : mood === 'énergique' || mood === 'agressif' ? 0.15 : 0;
     bpm = Math.round(lo + (hi - lo) * clamp01(0.5 + (energy - 0.5) * 0.6 + moodShift + (dir.lane.tempo ?? 0) * 0.3 + rng.float(-0.2, 0.2)));
+    // the tempo of the beats the user liked pulls halfway
+    if (brief.taste?.bpm) bpm = Math.round(Math.max(lo, Math.min(hi, (bpm + brief.taste.bpm) / 2)));
   }
   const swing = Math.round(rng.float(genre.swing[0], genre.swing[1]));
   const key = chooseKey(genre, mood, rng, brief.key ?? hints.key);
@@ -424,7 +429,7 @@ export function redoMelody(p: Project, genre: GenreProfile, rng: Rng, opts: { de
       notes = generateMelody(p.key, chords, { bars: plan.bars, style, density: density * 0.7, low, high, triplets: 0, complexity: p.crew?.complexity ?? 0.5, motif: hook.motif, variation: true, drafts: 12 }, rng.fork()).notes;
     } else {
       const fitted = fitMelody(p.key, chords, hook.notes, bars, plan.bars, low, high);
-      notes = plan.melody === 'thin' ? thinMelody(fitted, plan.bars) : fitted;
+      notes = plan.melody === 'thin' ? thinMelody(fitted, plan.bars, chords) : fitted;
     }
     out[mel.id] = notes;
     if (counter && (pt.notes[counter.id]?.length ?? 0) > 0) {
@@ -513,7 +518,7 @@ export function songFromLoop(p: Project, genre: GenreProfile, rng: Rng): Project
     for (const t of p.tracks.filter((x) => x.kind === 'drum')) pt.notes[t.id] = d ? d.notes[t.id] ?? [] : [];
     if (!part.bass) for (const id of role('bass')) pt.notes[id] = [];
     if (part.melody === 'none') for (const id of role('melody')) pt.notes[id] = [];
-    else if (part.melody === 'thin') for (const id of role('melody')) pt.notes[id] = thinMelody(pt.notes[id], bars);
+    else if (part.melody === 'thin') for (const id of role('melody')) pt.notes[id] = thinMelody(pt.notes[id], bars, chords);
     if (!part.counter) for (const id of role('counter')) pt.notes[id] = [];
     const chordTrack = trackByRole(p, 'chords');
     if (chordTrack && genre.chords) {

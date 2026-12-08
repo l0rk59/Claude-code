@@ -43,9 +43,9 @@ Ce document décrit les pratiques d'ingénierie du projet, telles qu'une équipe
 | Composition seule (sans écoute) | < 200 ms | 10 à 150 ms selon le style |
 | Note d'instrument modélisé | < 20 ms | 1 à 15 ms (piano le plus coûteux) |
 | Démarrage de la lecture | < 300 ms | les notes d'instruments sont calculées avant le premier temps, puis mises en cache |
-| Export WAV d'un morceau de 2 min 30 | < 30 s sur PC | ~1 min dans le conteneur de CI |
+| Export WAV d'un morceau de 2 min 30 | < 30 s sur PC | 40 à 60 s dans le conteneur de CI (6 min avant la programmation progressive) |
 
-Décisions qui tiennent ces budgets : caches globaux (batterie, notes d'instruments), rendus de mesure à 22 050 Hz, mastering mesuré sur 4 mesures du refrain, inserts d'effets créés seulement quand ils servent, nappes jamais grattées (une règle musicale qui divise aussi par deux le temps de rendu).
+Décisions qui tiennent ces budgets : caches globaux (batterie, notes d'instruments), rendus de mesure à 22 050 Hz, mastering mesuré sur 4 mesures du refrain, inserts d'effets créés seulement quand ils servent, nappes jamais grattées (une règle musicale qui divise aussi par deux le temps de rendu), et surtout **programmation progressive des rendus hors ligne** : les notes sont posées deux mesures à l'avance pendant que le rendu avance (`suspend` / `resume` de l'`OfflineAudioContext`), au lieu de charger tout le morceau dans le graphe audio. Résultat identique à -66 dB près, 6,5 fois plus rapide sur un morceau chargé.
 
 À faire : moteur de lecture dans un AudioWorklet (lecture sans à-coups même quand l'interface est occupée), rendu des exports dans un Web Worker avec barre de progression.
 
@@ -110,7 +110,7 @@ Aucune collecte : pas de compte, pas de télémétrie. Le mode Claude envoie les
 
 | Horizon | Musique | Produit | Technique |
 |---|---|---|---|
-| Court terme | Apprendre les goûts de l'utilisateur (« j'aime » / « j'aime pas » qui orientent lanes, tempo, densité) ; « refais seulement le refrain » | Bouton « Signaler » sur le texte de Claude ; fiche de métadonnées et préréglage de master « streaming » ; extraits de 30 s | Filigrane audio + C2PA ; clé Android dans le Keystore ; CSP ; signature Windows |
+| Court terme | Étendre l'apprentissage des goûts (fait : lanes, instruments, tempo) à la densité et à l'énergie ; « refais seulement le refrain » | Bouton « Signaler » sur le texte de Claude ; fiche de métadonnées et préréglage de master « streaming » ; extraits de 30 s | Filigrane audio + C2PA ; clé Android dans le Keystore ; CSP ; signature Windows |
 | Moyen terme | Plus de lanes par style ; topline vocale assistée ; comparaison avec une référence importée | Packs payants (lanes, instruments) ; mode éducation | AudioWorklet ; rendu en Web Worker ; tests sur appareils ; iOS |
 | Long terme | Modèles mélodiques entraînés sur des données sous licence | Collaboration en temps réel, synchronisation | Séparation de stems locale (ONNX) sur PC ; version plugin VST3 / AU |
 

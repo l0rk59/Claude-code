@@ -108,6 +108,9 @@ trap mélodique, plugg, drill UK, boom bap jazzy, afro-love, deep house…
   style, mesurée sur le refrain.
 - **Critik** écoute le morceau final et note l'harmonie, la basse,
   l'arrangement et le groove ; **Visio** rend son verdict.
+- **Tes goûts** : après chaque beat, « J'aime » ou « Pas pour moi » apprend
+  à Visio les sous-styles, instruments et tempos que tu préfères, style par
+  style, sur ton appareil.
 
 Mesuré sur 90 morceaux, par rapport à la version précédente : les mesures
 copiées à l'identique passent de 68 % à 7 %, les notes de mélodie qui
@@ -188,10 +191,16 @@ sont les mêmes secrets que PrivateLM (voir [../docs/publier.md](../docs/publier
 cd beatcrew
 npm install
 npm run dev          # l'app dans le navigateur
-npm test             # tests unitaires (DSP, agents, outils Claude)
+npm test             # 86 tests (DSP, agents, musique, outils Claude)
 npm run build        # version web dans dist/
 node e2e/smoke.mjs   # test complet dans Chromium : les 15 styles, captures
+npm run eval         # 90 morceaux pour le banc d'évaluation musicale
 ```
+
+- **Évaluer le moteur musical** : voir [docs/EVALUATION.md](docs/EVALUATION.md).
+- **Réentraîner le groove** : `bash training/fetch-gmd.sh /tmp/gmd`, puis
+  `node training/train-grooves.mjs /tmp/gmd/groove src/agents/trained/grooves.json`
+  ([training/README.md](training/README.md)).
 
 - **Android** : `npm run build && npx cap sync android`, puis ouvrir
   `android/` dans Android Studio. La CLI Capacitor demande Node 24.

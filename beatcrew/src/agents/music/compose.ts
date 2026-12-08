@@ -173,7 +173,7 @@ export function composeSong(input: ComposeInput): ComposeResult {
         melodyNotes = v.notes;
       } else {
         const fitted = fitMelody(key, chords, hook.notes, 8, bars, mel.range[0], mel.range[1]);
-        melodyNotes = part.melody === 'thin' ? thinMelody(fitted, bars) : fitted;
+        melodyNotes = part.melody === 'thin' ? thinMelody(fitted, bars, chords) : fitted;
       }
       notes[mel.track.id] = melodyNotes;
     }
@@ -206,7 +206,7 @@ export function composeSong(input: ComposeInput): ComposeResult {
     if (review.clashes > Math.max(1, bars / 4) && mel && melodyNotes.length) {
       // the melody is rewritten for this part with the chords it really has
       const again = generateMelody(key, chords, { bars, style: melodyStyle, density: part.melody === 'thin' ? density * 0.6 : density, low: mel.range[0], high: mel.range[1], triplets: 0, complexity: input.complexity, motif: hook?.motif, drafts: 20 }, prng);
-      notes[mel.track.id] = part.melody === 'thin' ? thinMelody(again.notes, bars) : again.notes;
+      notes[mel.track.id] = part.melody === 'thin' ? thinMelody(again.notes, bars, chords) : again.notes;
       if (tracks.chords && part.chords !== 'none') {
         const ch = tracks.chords;
         notes[ch.track.id] = chordPart(chords, { rhythm: part.chords === 'sustain' ? 'sustain' : chordRhythmFor(ch.track.synth?.preset, dir.chordRhythm), low: Math.max(ch.range[0], genre.chords?.low ?? 52), high: Math.min(ch.range[1] + 4, genre.chords?.high ?? 76), bars, avoid: notes[mel.track.id] }, prng);

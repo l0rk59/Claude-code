@@ -3,7 +3,7 @@ import { GENRES, MOODS } from '../../agents/genres';
 import { CREW, type AgentEvent, type AgentId, type Brief, type SamplingChoice, type Structure } from '../../agents/types';
 import { NOTE_NAMES_FR, SCALE_LABELS, keyLabel } from '../../core/theory';
 import type { ScaleName } from '../../core/types';
-import { askCrew, generateBeat, quickAction, stopCrew } from '../../state/session';
+import { askCrew, generateBeat, quickAction, rateBeat, stopCrew } from '../../state/session';
 import { useStore } from '../../state/store';
 import { modelInfo } from '../../agents/claude/models';
 import { Icon } from '../Icon';
@@ -61,6 +61,7 @@ export function AgentsView() {
   const settings = useStore((s) => s.settings);
   const usage = useStore((s) => s.usage);
   const project = useStore((s) => s.project);
+  const [rated, setRated] = useState<string | null>(null);
   const [genre, setGenre] = useState(project.genre ?? 'trap');
   const [mood, setMood] = useState(project.mood ?? 'sombre');
   const [structure, setStructure] = useState<Structure>('song');
@@ -264,6 +265,13 @@ export function AgentsView() {
               )}
               {log.map((e) => <Message key={e.id} e={e} />)}
             </div>
+            {project.crew?.vision && !busy && rated !== project.id && log.some((e) => e.agent === 'producer' && e.kind === 'done') && (
+              <div className="row wrap taste">
+                <span className="small muted">Cette direction ({project.crew.vision.lane}) te plaît ?</span>
+                <button className="chip" onClick={() => { rateBeat(true); setRated(project.id); }}>J’aime</button>
+                <button className="chip" onClick={() => { rateBeat(false); setRated(project.id); }}>Pas pour moi</button>
+              </div>
+            )}
             <div className="row wrap">
               {QUICK.map((q) => (
                 <button key={q.id} className="chip" disabled={busy} onClick={() => void quickAction(q.id)}>{q.label}</button>

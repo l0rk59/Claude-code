@@ -3,6 +3,7 @@
 import type { AudioData, KeySignature, Project } from '../core/types';
 import type { RenderOptions } from '../audio/engine/render';
 import type { SampleStore } from '../audio/samples';
+import type { TasteBias } from './taste';
 
 export type AgentId =
   | 'director'
@@ -82,6 +83,8 @@ export interface Brief {
   /** free text from the user, read by Claude (local agents pick up keywords) */
   prompt?: string;
   name?: string;
+  /** what the user liked before in this style (learned on the device) */
+  taste?: TasteBias;
 }
 
 export function checkAborted(signal?: AbortSignal): void {

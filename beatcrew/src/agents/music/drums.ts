@@ -410,10 +410,21 @@ function oneTake(genre: GenreProfile, tracks: DrumTrackRef[], p: DrumParams, rea
         fills++;
         continue;
       }
+      const before = fills;
       for (const t of tracks) {
         if (notes[t.id].length === 0 && t.role !== 'perc') continue;
         if (big && !rng.chance(genre.fills + 0.25)) continue;
         if (addFill(t.role, notes[t.id], b, big, genre, rng)) fills++;
+      }
+      // the end of a part is always marked on the backbone: if kick and snare play
+      // exactly what they played two bars before, the snare (or clap) fills
+      if (last) {
+        const backbone = tracks.filter((x) => x.role === 'kick' || x.role === 'snare' || x.role === 'clap');
+        const sig = (bar: number) => backbone.map((x) => notes[x.id].filter((n) => Math.floor(Math.round(n.step) / 16) === bar).map((n) => Math.round(n.step) - bar * 16).join(',')).join('|');
+        if (b >= 2 && sig(b) === sig(b - 2)) {
+          const t = tracks.find((x) => x.role === 'snare' && notes[x.id].length) ?? tracks.find((x) => x.role === 'clap' && notes[x.id].length);
+          if (t && addFill('snare', notes[t.id], b, fills === before, genre, rng)) fills++;
+        }
       }
     }
   }

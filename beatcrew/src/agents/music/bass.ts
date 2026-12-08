@@ -5,7 +5,7 @@ import type { ChordInfo, KeySignature, Note } from '../../core/types';
 import { Rng } from '../../core/random';
 import { mod, scaleRange } from '../../core/theory';
 import type { BassStyle } from '../genres';
-import { chordAtStep } from './harmony';
+import { chordAtStep, chordScale } from './harmony';
 
 export interface BassParams {
   bars: number;
@@ -199,7 +199,9 @@ export function generateBass(key: KeySignature, chords: ChordInfo[], kick: Note[
       const steps = fromRhythm(rng.pick(LOG_RHYTHMS), p.bars);
       for (const s of steps) {
         const r = root(s);
-        const pitch = rng.weighted([[r, 0.45], [r + 12, p.octaveJumps], [r + 7, 0.15], [r + 5, 0.08]] as const);
+        const chord = chordAtStep(chords, s);
+        const third = chord.tones[1] !== undefined ? r + mod(chord.tones[1] - chord.tones[0], 12) : r + 7;
+        const pitch = rng.weighted([[r, 0.45], [r + 12, p.octaveJumps], [r + 7, 0.15], [third, 0.08]] as const);
         notes.push({ step: s, len: 1.5, pitch, vel: 0.9 });
       }
       slides = legato(notes, total, 2.5, p.glide, rng);
@@ -218,6 +220,26 @@ export function generateBass(key: KeySignature, chords: ChordInfo[], kick: Note[
     }
   }
   let kept = notes.filter((n) => n.step < total).map((n) => ({ ...n, len: Math.min(n.len, total - n.step) }));
+  // on a beat (or held long) the bass plays a note of the chord; in between, a note of the chord's scale
+  for (const n of kept) {
+    const chord = chordAtStep(chords, n.step);
+    const pc = mod(n.pitch, 12);
+    const onBeat = Math.abs(n.step - Math.round(n.step)) < 0.01 && Math.round(n.step) % 4 === 0;
+    const overBeat = n.len >= 1 && Math.floor((n.step + n.len - 0.05) / 4) > Math.floor(n.step / 4);
+    const pool = onBeat || overBeat || n.len >= 4 ? chord.tones : chordScale(key, chord);
+    if (pool.includes(pc)) continue;
+    let best = n.pitch;
+    let dist = Infinity;
+    for (let q = n.pitch - 6; q <= n.pitch + 6; q++) {
+      if (!pool.includes(mod(q, 12))) continue;
+      const d = Math.abs(q - n.pitch) + (mod(q, 12) === chord.tones[0] ? -0.5 : 0);
+      if (d < dist) {
+        dist = d;
+        best = q;
+      }
+    }
+    n.pitch = best;
+  }
   if (p.light) {
     // keep the downbeats and the notes with the kick, drop some of the rest
     kept = kept.filter((n) => n.step % 16 === 0 || n.slide || rng.chance(0.7));

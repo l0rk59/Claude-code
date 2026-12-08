@@ -201,6 +201,11 @@ function isStrong(h: Hit, local: number): boolean {
   return metricWeight(local) >= 3 || h.len >= 3;
 }
 
+/** A note that is still sounding on the next beat is heard against the chord there. */
+function crossesBeat(step: number, len: number): boolean {
+  return len >= 1 && Math.floor((step + len - 0.05) / 4) > Math.floor(step / 4);
+}
+
 /** Picks the strong-beat chord tone: near the contour, near the previous note. */
 function strongPitch(c: Ctx, step: number, target: number, prev: number | null, avoidRepeat: number | null): number {
   const chord = chordAtStep(c.chords, step);
@@ -301,7 +306,7 @@ function pitchHits(c: Ctx, hits: Hit[], contour: Contour, phraseStart: number, p
     const between = b >= 0 ? b - a - 1 : hits.length - a - 1;
     for (let k = 0; k < between; k++) {
       const i = a + 1 + k;
-      pitches[i] = fillPitch(c, hits[i].step, from, to, k, between, metricWeight(hits[i].step) >= 2, k === 0 ? from : pitches[i - 1]);
+      pitches[i] = fillPitch(c, hits[i].step, from, to, k, between, metricWeight(hits[i].step) >= 2 || crossesBeat(hits[i].step, hits[i].len), k === 0 ? from : pitches[i - 1]);
     }
   }
   return hits.map((h, i) => ({
@@ -328,7 +333,8 @@ function repeatBar(c: Ctx, bar: Note[], fromBar: number, toBar: number): Note[] 
     const chord = chordAtStep(c.chords, n.step);
     const pc = mod(n.pitch, 12);
     const strong = metricWeight(n.step) >= 3 || n.len >= 3;
-    const fits = strong ? chord.tones.includes(pc) : chordScale(c.key, chord).includes(pc) && !(metricWeight(n.step) >= 2 && isAvoid(pc, chord));
+    const held = metricWeight(n.step) >= 2 || crossesBeat(n.step, n.len);
+    const fits = strong ? chord.tones.includes(pc) : chordScale(c.key, chord).includes(pc) && !(held && isAvoid(pc, chord));
     if (!fits) {
       const pool = pitchesOf(strong ? chord.tones : chordScale(c.key, chord), c.low, c.high);
       if (pool.length) n.pitch = pool.reduce((b, x) => (Math.abs(x - n.pitch) < Math.abs(b - n.pitch) ? x : b), pool[0]);
@@ -455,7 +461,24 @@ function draft(key: KeySignature, chords: ChordInfo[], p: MelodyParams, rng: Rng
     .filter((n) => n.step < total && Number.isFinite(n.pitch))
     .map((n) => ({ ...n, len: Math.max(0.25, Math.min(n.len, total - n.step)) }))
     .map((n) => (p.variation ? { ...n, vel: Math.round(n.vel * 0.9 * 100) / 100 } : n));
-  return { notes: dedupe(notes), motif };
+  return { notes: releaseAtChordChanges(dedupe(notes), chords), motif };
+}
+
+/**
+ * A note held over a chord change must belong to the new chord; otherwise it
+ * is released just before the change, as a player would.
+ */
+export function releaseAtChordChanges(notes: Note[], chords: ChordInfo[]): Note[] {
+  const changes = chords.map((c) => c.bar * 16).filter((x) => x > 0);
+  return notes.map((n) => {
+    const end = n.step + n.len;
+    for (const b of changes) {
+      if (b <= n.step + 0.25 || b >= end - 0.25) continue;
+      const next = chordAtStep(chords, b + 0.01);
+      if (!next.tones.includes(mod(n.pitch, 12))) return { ...n, len: Math.max(0.25, Math.round((b - n.step - 0.05) * 100) / 100) };
+    }
+    return n;
+  });
 }
 
 function dedupe(notes: Note[]): Note[] {
@@ -510,7 +533,12 @@ export function generateMelody(key: KeySignature, chords: ChordInfo[], p: Melody
  * Keeps the bones of a melody for a verse: the notes on the beats, held
  * longer, a little softer. The hook stays recognisable without crowding a voice.
  */
-export function thinMelody(notes: Note[], bars: number): Note[] {
+export function thinMelody(notes: Note[], bars: number, chords?: ChordInfo[]): Note[] {
+  const thin = thinNotes(notes, bars);
+  return chords ? releaseAtChordChanges(thin, chords) : thin;
+}
+
+function thinNotes(notes: Note[], bars: number): Note[] {
   const total = bars * 16;
   const strong = notes.filter((n) => metricWeight(n.step) >= 3 || n.len >= 2);
   const kept = strong.length >= 2 ? strong : notes;
@@ -530,7 +558,7 @@ export function fitMelody(key: KeySignature, chords: ChordInfo[], notes: Note[],
     const src = b % fromBars;
     out.push(...repeatBar(c, notes.filter((n) => Math.floor(n.step / 16) === src), src, b));
   }
-  return out.filter((n) => n.step < bars * 16);
+  return releaseAtChordChanges(out.filter((n) => n.step < bars * 16), chords);
 }
 
 // ------------------------------------------------------------------ counter-melody

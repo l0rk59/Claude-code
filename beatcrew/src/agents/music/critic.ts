@@ -168,7 +168,7 @@ export function scoreMelody(
       if (c.tones.includes(pc)) strongHits++;
     }
     if (!chordScale(key, c).includes(pc)) clashes++;
-    else if ((metricWeight(n.step) >= 2 || n.len >= 2) && isAvoid(pc, c)) clashes++;
+    else if ((metricWeight(n.step) >= 2 || n.len >= 2 || Math.floor((n.step + n.len - 0.05) / 4) > Math.floor(n.step / 4)) && isAvoid(pc, c)) clashes++;
   }
   const chordTones = strong ? strongHits / strong : 1;
   let steps = 0;

@@ -47,13 +47,13 @@ Ce que fait BeatCrew :
 ## 4. Plateformes de diffusion
 
 - **Spotify** (politique de septembre 2025) : l'usage de l'IA n'est pas pénalisé en soi ; mentions d'IA optionnelles dans les crédits via le standard DDEX ; filtre anti-spam (uploads massifs, doublons, morceaux artificiellement courts) ; clonage de voix interdit sans l'accord de l'artiste. Conseil aux utilisateurs : déclarer l'assistance IA à leur distributeur, ne pas publier des dizaines de variantes quasi identiques.
-- **Deezer** détecte et étiquette les contenus générés par IA et les exclut de certaines recommandations.
+- **Deezer** détecte les morceaux **entièrement** générés par IA (depuis juin 2025), étiquette les albums qui en contiennent, les retire des playlists éditoriales et des recommandations algorithmiques, et a annoncé en octobre 2026 un réglage pour les masquer de la recherche. Un beat retravaillé par l'utilisateur dans BeatCrew n'est pas un audio généré d'un bloc, mais la prudence reste de mise.
 - **YouTube** demande de signaler les contenus synthétiques réalistes ; pour un instrumental, la mention en description suffit en pratique.
 - **Distributeurs** (DistroKid, TuneCore, Believe…) : chacun a ses règles sur l'IA ; elles évoluent vite. À vérifier au moment de la sortie.
 
 ## 5. Magasins d'applications
 
-- **Google Play** : depuis le 31 août 2026, les nouvelles apps et mises à jour doivent cibler Android 16 (API 36) ou plus. BeatCrew cible l'API 37. Les nouvelles apps doivent être publiées en **App Bundle (AAB)** : le CI produit désormais un `.aab` signé quand la clé de publication est configurée. La politique « contenu généré par IA » de Google Play demande de pouvoir signaler un contenu offensant généré : prévoir un bouton « Signaler » sur les réponses de l'équipe Claude (le texte libre est le seul contenu sensible). Remplir le formulaire « Sécurité des données » (voir §6).
+- **Google Play** : depuis le 31 août 2026, les nouvelles apps et mises à jour doivent cibler Android 16 (API 36) ou plus. BeatCrew cible l'API 37. Les nouvelles apps doivent être publiées en **App Bundle (AAB)** : le CI produit désormais un `.aab` signé quand la clé de publication est configurée. La politique « contenu généré par IA » de Google Play exige un moyen, **dans l'app**, de signaler aux développeurs un contenu offensant généré : il faut un bouton « Signaler » sur les messages de l'équipe (le texte libre de Claude est le seul contenu sensible) relié à un service de réception des signalements. C'est un prérequis à la publication sur le Play Store. Remplir aussi le formulaire « Sécurité des données » (voir §6).
 - **Windows** : un exécutable non signé déclenche SmartScreen. Signature recommandée (Azure Trusted Signing ou certificat de signature de code), puis Microsoft Store ou winget.
 
 ## 6. Données personnelles (RGPD)
@@ -85,4 +85,5 @@ Ce que fait BeatCrew :
 - AI Act et Digital Omnibus : [CMS](https://cms.law/en/gbr/publication/digital-omnibus-on-ai-adjusted-timelines-and-transitional-provisions-explained), [Goodwin](https://www.goodwinlaw.com/en/insights/publications/2026/08/alerts-technology-dpc-eu-ai-act-transparency-obligations-now-in-force), [Gibson Dunn](https://www.gibsondunn.com/eu-ai-act-omnibus-agreement-postponed-high-risk-deadlines-and-other-key-)
 - Spotify : [« Fighting impersonation, spam, and deception »](https://newsroom.spotify.com/2025-09-25/spotify-strengthens-ai-protections/), [TechCrunch](https://techcrunch.com/2025/09/25/spotify-updates-ai-policy-to-label-tracks-cut-down-on-spam)
 - Sacem et IA : [Paperjam](https://paperjam.lu/article/-29), [Music in Africa](https://www.musicinafrica.net/node/393275)
-- Google Play : [exigences de niveau d'API cible](https://developer.android.com/google/play/requirements/target-sdk), [aide Play Console](https://support.google.com/googleplay/android-developer/answer/11926878)
+- Deezer : [annonce du marquage IA](https://newsroom-deezer.com/2025/06/deezer-launches-worlds-first-ai-tagging-system-for-music-streaming/), [TechRadar sur le réglage de recherche](https://techradar.com/audio/audio-streaming/youtube-music-adds-ai-labels-to-warn-you-about-slop-as-deezer-goes-further-with-new-on-off-toggle-for-millions-of-ai-generated-songs)
+- Google Play : [exigences de niveau d'API cible](https://developer.android.com/google/play/requirements/target-sdk), [aide Play Console](https://support.google.com/googleplay/android-developer/answer/11926878), [politique sur le contenu généré par IA](https://support.google.com/googleplay/android-developer/answer/14094294)

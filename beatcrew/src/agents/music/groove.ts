@@ -77,7 +77,7 @@ export interface Feel {
 /** Which trained lane a track of the kit reads. */
 export function modelRole(role: TrackRole, type?: DrumType): string {
   if (role === 'kick') return 'kick';
-  if (role === 'snare' || role === 'clap') return type === 'rim' ? 'snare' : 'snare';
+  if (role === 'snare' || role === 'clap') return 'snare';
   if (role === 'openhat') return 'openhat';
   if (role === 'cymbal') return type === 'crash' ? 'crash' : 'ride';
   if (role === 'hat') return 'hat';

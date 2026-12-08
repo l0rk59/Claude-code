@@ -20,6 +20,8 @@ export interface RenderOptions {
   tail?: number;
   /** master processing off (stems) */
   neutralMaster?: boolean;
+  /** schedule notes two bars at a time while rendering (default true; false = all at once) */
+  progressive?: boolean;
   /** limit the render to [fromStep, toStep) */
   fromStep?: number;
   toStep?: number;
@@ -54,10 +56,35 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
     to,
     tracks: opts.tracks,
   });
-  scheduler.schedule(project, events, toTime);
+  // Notes are scheduled two bars at a time while the render runs: a graph
+  // holding every note of a song at once makes the render quadratic.
+  const CHUNK = 32;
+  const AHEAD = 8;
+  let next = 0;
+  const scheduleUntil = (limit: number) => {
+    const batch: typeof events = [];
+    while (next < events.length && events[next].step < limit) batch.push(events[next++]);
+    if (batch.length) scheduler.schedule(project, batch, toTime);
+  };
+  const progressive = opts.progressive !== false && typeof ctx.suspend === 'function' && to - from > CHUNK * 2;
+  if (progressive) {
+    scheduleUntil(from + CHUNK);
+    for (let b = from + CHUNK; b < to; b += CHUNK) {
+      const at = toTime(b - AHEAD);
+      if (at <= 0.01 || at >= seconds - 0.01) continue;
+      const limit = b + CHUNK;
+      void ctx.suspend(at).then(() => {
+        scheduleUntil(limit);
+        void ctx.resume();
+      });
+    }
+  } else {
+    scheduleUntil(Infinity);
+  }
   scheduler.scheduleSections(project, opts.mode, from, to, toTime);
   if (!opts.neutralMaster) graph.master.startVinyl(start);
   const buf = await ctx.startRendering();
+  if (progressive) scheduleUntil(Infinity);
   return fromAudioBuffer(buf);
 }
 

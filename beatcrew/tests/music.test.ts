@@ -233,3 +233,56 @@ describe('modelled instruments', () => {
     }
   });
 });
+
+describe('learning the user taste', () => {
+  it('likes pull the art direction, dislikes push it away', async () => {
+    const { emptyTaste, recordFeedback, biasFor } = await import('../src/agents/taste');
+    const base = await produceBeat({ genre: 'trap', mood: 'sombre', structure: 'loop', sampling: 'off', complexity: 0.5, energy: 0.5, seed: 21 }, ctx());
+    const lane = base.crew!.vision!.lane;
+    let taste = emptyTaste();
+    for (let i = 0; i < 6; i++) taste = recordFeedback(taste, base, true);
+    const bias = biasFor(taste, 'trap')!;
+    expect(bias.lanes[lane]).toBeGreaterThan(5);
+    expect(bias.bpm).toBe(base.bpm);
+    const count = (b: typeof bias | undefined) => {
+      let n = 0;
+      for (let seed = 1; seed <= 60; seed++) {
+        const d = planDirection(genreById('trap'), 'joyeux', new Rng(seed), { energy: 0.5, complexity: 0.5, structure: 'loop', taste: b });
+        if (d.lane.name === lane) n++;
+      }
+      return n;
+    };
+    const before = count(undefined);
+    const after = count(bias);
+    expect(after).toBeGreaterThan(before + 10);
+    let disliked = emptyTaste();
+    for (let i = 0; i < 4; i++) disliked = recordFeedback(disliked, base, false);
+    expect(count(biasFor(disliked, 'trap'))).toBeLessThanOrEqual(before);
+    // another style is untouched
+    expect(biasFor(taste, 'house')).toBeUndefined();
+  });
+});
+
+describe('robustness', () => {
+  it('holds together across styles, moods, energies and structures', async () => {
+    const moods = ['sombre', 'mélancolique', 'énergique', 'chill', 'joyeux', 'épique', 'planant', 'agressif', 'romantique', ''];
+    let minHarmony = 100;
+    let minArrangement = 100;
+    let bad = 0;
+    for (const g of GENRES) {
+      for (let s = 0; s < 4; s++) {
+        for (const structure of ['song', 'loop'] as const) {
+          const p = await produceBeat({ genre: g.id, mood: moods[(s * 3 + g.id.length) % moods.length], structure, sampling: 'off', complexity: [1, 0.6, 0.2, 0][s], energy: [0, 0.3, 0.6, 1][s], seed: 1000 + s * 31 + g.id.length }, ctx());
+          for (const pt of p.patterns) for (const ns of Object.values(pt.notes)) for (const n of ns) {
+            if (!(n.step >= 0 && n.step < pt.length && n.len > 0 && n.vel > 0 && n.vel <= 1 && n.pitch >= 12 && n.pitch <= 115)) bad++;
+          }
+          minHarmony = Math.min(minHarmony, p.crew?.review?.harmonie ?? 100);
+          minArrangement = Math.min(minArrangement, p.crew?.review?.arrangement ?? 100);
+        }
+      }
+    }
+    expect(bad).toBe(0);
+    expect(minHarmony).toBeGreaterThanOrEqual(85);
+    expect(minArrangement).toBeGreaterThanOrEqual(50);
+  });
+});

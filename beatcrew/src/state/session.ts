@@ -6,7 +6,8 @@ import { newProject, normalizeProject } from '../core/project';
 import { engine } from '../audio/engine/engine';
 import { renderProject } from '../audio/engine/render';
 import { samples } from '../audio/samples';
-import { produceBeat, reviseBeat } from '../agents/producer';
+import { interpretPrompt, produceBeat, reviseBeat } from '../agents/producer';
+import { biasFor, emptyTaste, recordFeedback, type Taste } from '../agents/taste';
 import type { AgentContext, Brief } from '../agents/types';
 import { ClaudeCrew, describeApiError } from '../agents/claude/crew';
 import type { Workspace } from '../agents/claude/tools';
@@ -192,6 +193,43 @@ async function withRun(label: string, fn: (ctx: AgentContext) => Promise<void>):
   }
 }
 
+// ---------------------------------------------------------------- taste
+
+const TASTE_KEY = 'beatcrew.taste';
+
+export function loadTaste(): Taste {
+  try {
+    const raw = localStorage.getItem(TASTE_KEY);
+    return raw ? { ...emptyTaste(), ...(JSON.parse(raw) as Partial<Taste>) } : emptyTaste();
+  } catch {
+    return emptyTaste();
+  }
+}
+
+function saveTaste(t: Taste): void {
+  try {
+    localStorage.setItem(TASTE_KEY, JSON.stringify(t));
+  } catch {
+    /* storage full or disabled */
+  }
+}
+
+/** "J'aime" / "Pas pour moi" on the current beat: Visio will lean on it for this style. */
+export function rateBeat(liked: boolean): void {
+  const st = useStore.getState();
+  const p = st.project;
+  const t = recordFeedback(loadTaste(), p, liked);
+  saveTaste(t);
+  const g = t.genres[p.genre ?? ''];
+  st.toast(liked
+    ? `Noté : Visio penchera vers « ${p.crew?.vision?.lane ?? 'cette direction'} » pour tes prochains beats (${g?.likes ?? 1} j’aime sur ce style).`
+    : `Noté : Visio s’éloignera de « ${p.crew?.vision?.lane ?? 'cette direction'} » la prochaine fois.`);
+}
+
+export function resetTaste(): void {
+  saveTaste(emptyTaste());
+}
+
 /** Makes a new beat from a brief, then (Claude mode) lets Maestro refine it. */
 export async function generateBeat(brief: Brief, autoplay = true): Promise<void> {
   await withRun('L’équipe fabrique ton beat…', async (ctx) => {
@@ -200,7 +238,9 @@ export async function generateBeat(brief: Brief, autoplay = true): Promise<void>
     st.clearLog();
     samples.clear();
     savedSampleVersions.clear();
-    const project = await produceBeat(brief, ctx);
+    // the style the brief really asks for (the prompt can name another one), and what the user liked in it
+    const genreId = interpretPrompt(brief.prompt ?? '').genre ?? brief.genre;
+    const project = await produceBeat({ ...brief, taste: brief.taste ?? biasFor(loadTaste(), genreId) }, ctx);
     project.library = samples.list().map((m) => m.id);
     st.replaceProject(project);
     useStore.setState({ patternId: project.patterns[0].id, selectedTrackId: project.tracks[0]?.id ?? null, page: 0, playMode: brief.structure === 'song' ? 'song' : 'pattern' });

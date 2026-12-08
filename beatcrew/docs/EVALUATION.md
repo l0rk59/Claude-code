@@ -11,22 +11,24 @@
 
 | Mesure | Avant | Après | Lecture |
 |---|---|---|---|
-| Notes fortes (mélodie, basse, contre-chant) dans l'accord | 97,9 % | 98,6 % | Déjà bon avant, encore mieux |
-| Frottements entre deux parties (par 8 mesures) | 0,38 | 0,29 | -24 % |
+| Notes fortes (mélodie, basse, contre-chant) dans l'accord | 97,9 % | 99,3 % | Déjà bon avant, encore mieux |
+| **Frottements entre deux parties (par 8 mesures)** | **0,38** | **0,05** | **-87 %** : notes tenues relâchées au changement d'accord, basse sur les notes de l'accord |
 | Mélodie : notes d'accord sur les temps forts | 100 % | 100 % | Tenu |
-| **Mélodie : notes qui frottent avec l'accord (par 8 mesures)** | **1,92** | **0,03** | **-98 %** : la gamme de chaque accord est respectée |
+| **Mélodie : notes qui frottent avec l'accord (par 8 mesures)** | **1,95** | **0,06** | **-97 %** : la gamme de chaque accord est respectée |
 | Mélodie : reprise du motif d'une mesure à l'autre | 76 % | 88 % | Mélodies plus mémorisables |
-| Mélodie : mouvements conjoints | 56 % | 58 % | Proche : les notes répétées, arpèges et broderies remplacent les gammes |
+| Mélodie : mouvements conjoints | 56 % | 57 % | Proche : les notes répétées, arpèges et broderies remplacent les gammes |
 | Accords avec deux notes à un demi-ton (son dur) | 18 % | 10 % | Voicings ouverts en *drop 2* |
-| Écart de registre mélodie / contre-chant | 7,7 demi-tons | 11,2 demi-tons | Deux lignes distinctes au lieu d'une bouillie |
+| Écart de registre mélodie / contre-chant | 7,7 demi-tons | 10,9 demi-tons | Deux lignes distinctes au lieu d'une bouillie |
 | **Mesures copiées à l'identique de 4 mesures avant** | **68 %** | **7 %** | **La boucle qui tourne en rond a disparu** |
-| Mesures différentes dans le morceau | 22 % | 61 % | Trois fois plus de matière |
-| Batterie : mesures de kick et caisse claire qui varient (cible 20-60 %) | 68 % | 29 % | Avant : variations au hasard, sans identité ; après : un groove qui revient et respire |
+| Mesures différentes dans le morceau | 22 % | 60 % | Presque trois fois plus de matière |
+| Batterie : mesures de kick et caisse claire qui varient (cible 20-60 %) | 68 % | 30 % | Avant : variations au hasard, sans identité ; après : un groove qui revient et respire |
 | Coups de batterie placés hors grille | 62 % | 76 % | Placement de vrais batteurs (dosé selon le style) |
 | Notes de basse avec un kick | 64 % | 63 % | Inchangé en moyenne (la house et la drill ne le demandent pas ; en trap, R&B, phonk, rage : 84-97 %) |
 | Parties différentes par morceau | 2,0 | 5,6 | Intro, refrain, couplets, pont, outro (ou montée, drop, break en club) |
 | Transitions par morceau | 7,1 | 10,9 | Cymbale inversée, impact, montée, coupure, filtre, fondu |
 | Durée moyenne | 2 min 58 | 2 min 37 | Formes plus serrées (refrains de 8 mesures) |
+
+Test d'endurance (`tests` et balayage de 240 briefs : 15 styles × 8 combinaisons d'énergie, de complexité et d'ambiance × boucle et morceau, plus 75 révisions) : aucune note invalide, aucune erreur, harmonie minimale 93/100, arrangement minimal 53/100.
 
 À cela s'ajoutent des améliorations que ces chiffres ne mesurent pas : quatre variantes de timbre et trois forces de frappe pour chaque coup de batterie, instruments modélisés (piano, piano électrique, cloches, guitare, harpe, mallets), nappes et cordes qui tiennent leurs accords au lieu d'être grattées.
 

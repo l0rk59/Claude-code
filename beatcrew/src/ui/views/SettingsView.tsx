@@ -6,6 +6,8 @@ import { useStore } from '../../state/store';
 import { openExternal, platform } from '../../platform';
 import { Icon } from '../Icon';
 import { grooveSummary } from '../../agents/music/groove';
+import { tasteCount } from '../../agents/taste';
+import { loadTaste, resetTaste } from '../../state/session';
 
 const EFFORTS: Array<{ id: Effort; label: string }> = [
   { id: 'low', label: 'Rapide' },
@@ -99,6 +101,14 @@ export function SettingsView() {
           <div className="row wrap">
             <button className={`chip ${s.metronome ? 'on' : ''}`} onClick={() => set({ metronome: !s.metronome })}>Métronome</button>
             <button className={`chip ${s.frenchNotes ? 'on' : ''}`} onClick={() => set({ frenchNotes: !s.frenchNotes })}>Notes en Do Ré Mi</button>
+          </div>
+          <div className="sep" />
+          <h3>Tes goûts</h3>
+          <p className="small muted">
+            Après chaque beat, « J’aime » ou « Pas pour moi » apprend à Visio les sous-styles, les instruments et les tempos que tu préfères, style par style. Tout reste sur cet appareil. {tasteCount(loadTaste()) ? `${tasteCount(loadTaste())} avis enregistrés.` : 'Aucun avis pour l’instant.'}
+          </p>
+          <div className="row wrap">
+            <button className="chip" onClick={() => { resetTaste(); useStore.getState().toast('Goûts effacés : Visio repart de zéro.'); }}>Effacer mes goûts</button>
           </div>
           <div className="sep" />
           <h3>À propos</h3>

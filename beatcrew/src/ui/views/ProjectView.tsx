@@ -47,11 +47,14 @@ export function ProjectView() {
           <input className="input" value={project.name} onChange={(e) => useStore.getState().update((p) => { p.name = e.target.value; }, { coalesce: 'pname' })} aria-label="Nom du projet" />
           <dl className="kv">
             <dt>Style</dt><dd>{genre?.name ?? 'libre'}{project.mood ? ` · ${project.mood}` : ''}</dd>
-            <dt>Tempo</dt><dd>{project.bpm} BPM · swing {project.swing}</dd>
+            {project.crew?.vision && <><dt>Direction</dt><dd>{project.crew.vision.lane} · {project.crew.vision.color.join(', ')}</dd></>}
+            <dt>Tempo</dt><dd>{project.bpm} BPM · swing {project.swing}{project.swingUnit === 2 ? ' (croches)' : ''}</dd>
             <dt>Tonalité</dt><dd>{keyLabel(project.key)}</dd>
             <dt>Pistes</dt><dd>{project.tracks.length} · {project.patterns.length} patterns · {project.sections.length} sections</dd>
             <dt>Durée</dt><dd>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</dd>
+            {project.crew?.review && <><dt>Écoute</dt><dd>{Object.entries(project.crew.review).map(([k, v]) => `${k} ${v}`).join(' · ')}</dd></>}
           </dl>
+          {project.crew?.vision && <p className="small muted">Signature : {project.crew.vision.signature}.</p>}
           <div className="row wrap">
             <button className="btn small" onClick={() => void run('Nouveau projet…', async () => { await saveNow(); await newEmptyProject(); })}><Icon name="plus" /> Nouveau projet vide</button>
           </div>
