@@ -3,7 +3,7 @@
 
 import type { ChordInfo, KeySignature, Note, ScaleName } from '../../core/types';
 import { Rng } from '../../core/random';
-import { buildChord, heptatonic, voiceChord, type ChordSpec } from '../../core/theory';
+import { buildChord, heptatonic, mod, scalePitchClasses, voiceChord, type ChordSpec } from '../../core/theory';
 import type { ChordRhythm, GenreProfile } from '../genres';
 import { moodScales } from '../genres';
 
@@ -104,9 +104,99 @@ export function generateProgression(genre: GenreProfile, key: KeySignature, p: H
   return out;
 }
 
+/** Repeats a progression to fill `bars` bars. */
+export function tileProgression(chords: ChordInfo[], bars: number): ChordInfo[] {
+  if (chords.length === 0) return [];
+  const span = Math.max(...chords.map((c) => c.bar + c.bars));
+  const out: ChordInfo[] = [];
+  for (let o = 0; o < bars; o += span) {
+    for (const c of chords) {
+      if (o + c.bar >= bars) break;
+      out.push({ ...c, bar: o + c.bar, bars: Math.min(c.bars, bars - o - c.bar) });
+    }
+  }
+  return out;
+}
+
+// bridges: another colour of the key, ending on the chord that leads home
+const CONTRAST_MINOR: ChordSpec[][] = [
+  [{ degree: 3 }, { degree: 5 }, { degree: 3 }, { degree: 4, scale: 'harmonicMinor' }],
+  [{ degree: 5 }, { degree: 6 }, { degree: 3 }, { degree: 4, scale: 'harmonicMinor' }],
+  [{ degree: 3 }, { degree: 0 }, { degree: 5 }, { degree: 4, scale: 'harmonicMinor' }],
+  [{ degree: 5 }, { degree: 3 }, { degree: 6 }, { degree: 6 }],
+];
+const CONTRAST_MAJOR: ChordSpec[][] = [
+  [{ degree: 3 }, { degree: 4 }, { degree: 2 }, { degree: 5 }],
+  [{ degree: 5 }, { degree: 3 }, { degree: 1 }, { degree: 4 }],
+  [{ degree: 3 }, { degree: 3 }, { degree: 0 }, { degree: 4 }],
+  [{ degree: 1 }, { degree: 4 }, { degree: 5 }, { degree: 4 }],
+];
+
+/** Styles that think in loops (modal): no dominant pulled from harmonic minor at the end of parts. */
+const MODAL = new Set(['trap', 'drill', 'phonk', 'rage', 'afrotrap', 'jerseyclub', 'dnb']);
+
+/** The bridge: a different colour of the same key, ending on a chord that leads back to the hook. */
+export function contrastProgression(genre: GenreProfile, key: KeySignature, main: ChordInfo[], rng: Rng): ChordInfo[] {
+  const minor = isMinorish(key.scale);
+  const pool = (minor ? CONTRAST_MINOR : CONTRAST_MAJOR).filter((t) => {
+    const first = buildTemplateChord(key, { ...t[0], size: 3 }, genre.id);
+    return main.length === 0 || first.tones[0] !== main[0].tones[0];
+  });
+  let tpl = rng.pick(pool.length ? pool : minor ? CONTRAST_MINOR : CONTRAST_MAJOR);
+  // modal styles end on the seventh degree rather than a harmonic dominant
+  if (MODAL.has(genre.id) && minor && rng.chance(0.5)) tpl = [...tpl.slice(0, 3), { degree: 6 }];
+  const [minSize, maxSize] = genre.chordSize;
+  const out: ChordInfo[] = [];
+  tpl.forEach((spec, i) => {
+    const built = buildTemplateChord(key, { ...spec, size: spec.size ?? rng.int(minSize, maxSize) }, genre.id);
+    out.push({ tones: built.tones, name: built.name, bar: i, bars: 1 });
+  });
+  return out;
+}
+
+/** The last bar of a part becomes the chord that pulls back to the start of the loop. */
+export function withTurnaround(chords: ChordInfo[], key: KeySignature, genre: GenreProfile, bars: number): ChordInfo[] {
+  if (chords.length === 0 || bars < 2) return chords;
+  const minor = isMinorish(key.scale);
+  const spec: ChordSpec = MODAL.has(genre.id) && minor ? { degree: 6, size: 3 } : minor ? { degree: 4, scale: 'harmonicMinor', size: genre.chordSize[1] >= 4 ? 4 : 3 } : { degree: 4, size: genre.chordSize[1] >= 4 ? 4 : 3 };
+  const built = buildTemplateChord(key, spec, genre.id);
+  const last = chords[chords.length - 1];
+  if (last.tones[0] === built.tones[0]) return chords;
+  const lastBar = bars - 1;
+  const out: ChordInfo[] = [];
+  for (const c of chords) {
+    if (c.bar + c.bars <= lastBar) out.push(c);
+    else if (c.bar < lastBar) out.push({ ...c, bars: lastBar - c.bar });
+  }
+  out.push({ tones: built.tones, name: built.name, bar: lastBar, bars: 1 });
+  return out;
+}
+
+/** The chord sounding at a step (chords can last half a bar). */
 export function chordAtStep(chords: ChordInfo[], step: number): ChordInfo {
-  const bar = Math.floor(step / 16);
-  return chords.find((c) => bar >= c.bar && bar < c.bar + c.bars) ?? chords[chords.length - 1];
+  const bar = step / 16 + 1e-6;
+  return chords.find((c) => bar >= c.bar && bar < c.bar + c.bars) ?? (bar < (chords[0]?.bar ?? 0) ? chords[0] : chords[chords.length - 1]);
+}
+
+/**
+ * The notes that sound right over a chord: the key's scale, where a chord
+ * tone foreign to the key (the raised seventh of a dominant, a borrowed
+ * chord) replaces the scale note a semitone away.
+ */
+export function chordScale(key: KeySignature, chord: ChordInfo): number[] {
+  const scale = scalePitchClasses(key);
+  const tones = chord.tones.map((t) => mod(t, 12));
+  const out = new Set<number>(tones);
+  for (const pc of scale) {
+    const clash = tones.some((t) => !scale.includes(t) && (mod(t - pc, 12) === 1 || mod(pc - t, 12) === 1));
+    if (!clash) out.add(pc);
+  }
+  return [...out].sort((a, b) => a - b);
+}
+
+/** A semitone above a chord tone (and not one itself): rubs when held on a strong beat. */
+export function isAvoid(pc: number, chord: ChordInfo): boolean {
+  return !chord.tones.includes(pc) && chord.tones.some((t) => mod(pc - t, 12) === 1);
 }
 
 const STRUM_PATTERNS = ['x.xx.x.xx.x.x.x.', 'x..x..x.x..x..x.', 'x.x..xx.x.x..xx.', 'x..x.xx..x.x.xx.'];
@@ -124,25 +214,56 @@ export interface ChordPartParams {
   low: number;
   high: number;
   bars: number;
+  /** melody notes: the comping leaves them room and stays under them */
+  avoid?: Note[];
+}
+
+function overlap(pattern: string, avoid: Note[], bars: number): number {
+  const on = new Set(avoid.map((n) => Math.round(n.step)));
+  let n = 0;
+  for (let b = 0; b < bars; b++) for (let i = 0; i < 16; i++) if (pattern[i] === 'x' && on.has(b * 16 + i)) n++;
+  return n;
+}
+
+/** Of a family of rhythms, the one that gets least in the melody's way. */
+function leastInTheWay(patterns: string[], avoid: Note[] | undefined, bars: number, rng: Rng): string {
+  if (!avoid || avoid.length === 0) return rng.pick(patterns);
+  const scored = patterns.map((p) => ({ p, c: overlap(p, avoid, bars) + rng.next() * 0.9 }));
+  scored.sort((a, b) => a.c - b.c);
+  return scored[0].p;
 }
 
 /** Notes of the chord track. */
 export function chordPart(chords: ChordInfo[], p: ChordPartParams, rng: Rng): Note[] {
   const notes: Note[] = [];
   let prev: number[] | null = null;
-  const strum = rng.pick(STRUM_PATTERNS);
-  const sync = rng.pick(SYNC_PATTERNS);
-  const stab = rng.pick(STAB_PATTERNS);
+  // the chords stay under the melody
+  let high = p.high;
+  if (p.avoid && p.avoid.length >= 4) {
+    const sorted = p.avoid.map((n) => n.pitch).sort((a, b) => a - b);
+    const floor = sorted[Math.floor(sorted.length * 0.2)];
+    high = Math.max(p.low + 9, Math.min(high, floor - 1));
+  }
+  const strum = leastInTheWay(STRUM_PATTERNS, p.avoid, p.bars, rng);
+  const sync = leastInTheWay(SYNC_PATTERNS, p.avoid, p.bars, rng);
+  const stab = leastInTheWay(STAB_PATTERNS, p.avoid, p.bars, rng);
   const comp = rng.pick(COMP_PATTERNS);
   for (const ch of chords) {
-    const voicing = voiceChord(ch.tones, prev, p.low, p.high);
+    const voicing = voiceChord(ch.tones, prev, p.low, high);
     prev = voicing;
     const start = ch.bar * 16;
     const len = ch.bars * 16;
+    const end = start + len;
     const add = (step: number, l: number, vel: number, spread = 0, upStroke = false) => {
+      if (step >= end - 0.01) return;
       const order = upStroke ? [...voicing].reverse() : voicing;
       order.forEach((pitch, i) => {
-        notes.push({ step: step + i * spread, len: Math.max(0.25, l - i * spread), pitch, vel: Math.round(Math.max(0.2, Math.min(1, vel + rng.gauss() * 0.03)) * 100) / 100 });
+        notes.push({
+          step: Math.round((step + i * spread) * 1000) / 1000,
+          len: Math.round(Math.max(0.25, Math.min(l - i * spread, end - step - i * spread - 0.05)) * 100) / 100,
+          pitch,
+          vel: Math.round(Math.max(0.2, Math.min(1, vel + rng.gauss() * 0.03)) * 100) / 100,
+        });
       });
     };
     switch (p.rhythm) {
@@ -156,28 +277,26 @@ export function chordPart(chords: ChordInfo[], p: ChordPartParams, rng: Rng): No
       case 'strum':
       case 'syncopated': {
         const pat = p.rhythm === 'stabs' ? stab : p.rhythm === 'strum' ? strum : sync;
-        for (let b = 0; b < ch.bars; b++) {
-          for (let i = 0; i < 16; i++) {
-            if (pat[i] !== 'x') continue;
-            const step = start + b * 16 + i;
-            if (p.rhythm === 'strum') add(step, 0.9, i % 4 === 0 ? 0.78 : 0.58, 0.04, i % 2 === 1);
-            else add(step, p.rhythm === 'stabs' ? 1.2 : 1.8, i % 4 === 0 ? 0.75 : 0.62);
-          }
+        for (let s = Math.ceil(start); s < end; s++) {
+          const i = ((s % 16) + 16) % 16;
+          if (pat[i] !== 'x') continue;
+          if (p.rhythm === 'strum') add(s, 0.9, i % 4 === 0 ? 0.78 : 0.58, 0.04, i % 2 === 1);
+          else add(s, p.rhythm === 'stabs' ? 1.2 : 1.8, i % 4 === 0 ? 0.75 : 0.62);
         }
         break;
       }
       case 'comp':
-        for (let b = 0; b < ch.bars; b++) {
-          for (const [at, l, v] of comp) add(start + b * 16 + at, l - 0.1, v, 0.03);
+        for (let b = Math.floor(start / 16) * 16; b < end; b += 16) {
+          for (const [at, l, v] of comp) if (b + at >= start) add(b + at, l - 0.1, v, 0.03);
         }
         break;
       case 'arp': {
         const tones = [...voicing, voicing[0] + 12];
         let k = 0;
-        for (let s = 0; s < len; s += 1) {
+        for (let s = start; s < end; s += 1) {
           const idx = k % (tones.length * 2 - 2);
           const pitch = idx < tones.length ? tones[idx] : tones[tones.length * 2 - 2 - idx];
-          notes.push({ step: start + s, len: 0.9, pitch, vel: s % 4 === 0 ? 0.78 : 0.6 });
+          notes.push({ step: s, len: 0.9, pitch, vel: s % 4 === 0 ? 0.78 : 0.6 });
           k++;
         }
         break;

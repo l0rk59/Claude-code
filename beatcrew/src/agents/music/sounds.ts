@@ -11,7 +11,7 @@ import type { SampleStore } from '../../audio/samples';
 import type { GenreProfile } from '../genres';
 import { moodTags } from '../genres';
 
-export function buildKit(genre: GenreProfile, mood: string, rng: Rng): Track[] {
+export function buildKit(genre: GenreProfile, mood: string, rng: Rng, opts: { toms?: boolean } = {}): Track[] {
   const tracks: Track[] = [];
   for (const spec of genre.drums) {
     if (!rng.chance(spec.presence ?? 1)) continue;
@@ -45,6 +45,11 @@ export function buildKit(genre: GenreProfile, mood: string, rng: Rng): Track[] {
     s.tone = Math.round(s.tone * 100) / 100;
     const t = makeDrumTrack(spec.type, { name: spec.name, role: spec.role, sound: s });
     tracks.push(t);
+  }
+  // real drummers' fills need toms
+  if (opts.toms && !tracks.some((t) => t.drum?.type === 'tom')) {
+    const s = { ...drumSound('tom'), seed: rng.int(1, 9999), decay: Math.round(rng.float(0.9, 1.2) * 100) / 100, tone: mood === 'sombre' ? 0.42 : 0.5 };
+    tracks.push(makeDrumTrack('tom', { name: 'Toms', role: 'perc', sound: s }));
   }
   const hasClosed = tracks.some((t) => t.drum?.type === 'hat');
   const hasOpen = tracks.some((t) => t.drum?.type === 'openhat');

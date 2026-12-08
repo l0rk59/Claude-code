@@ -54,6 +54,19 @@ export class BufferCache {
     return b;
   }
 
+  /** A synthesized drum played backwards (reverse cymbal swells). */
+  reversedDrum(sound: DrumSound): AudioBuffer {
+    const key = `rev|${drumKey(sound)}`;
+    let b = this.drums.get(key);
+    if (!b) {
+      const data = drumSamples(sound, this.ctx.sampleRate);
+      b = this.ctx.createBuffer(1, data.length, this.ctx.sampleRate);
+      b.getChannelData(0).set(new Float32Array(data).reverse());
+      this.drums.set(key, b);
+    }
+    return b;
+  }
+
   sample(id: string | undefined, reverse = false): AudioBuffer | null {
     const entry = samples.get(id);
     if (!entry || !id) return null;

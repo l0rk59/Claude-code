@@ -214,12 +214,19 @@ export interface Note {
   slide?: boolean;
 }
 
+/** What a pattern is for in the song: agents write each part differently. */
+export type PartKind = 'loop' | 'intro' | 'hook' | 'verse' | 'bridge' | 'outro' | 'build' | 'drop' | 'break';
+
 export interface Pattern {
   id: string;
   name: string;
   /** length in sixteenth steps (16 = one bar of 4/4) */
   length: number;
   notes: Record<string, Note[]>;
+  /** the part of the song this pattern plays (set by the agents) */
+  part?: PartKind;
+  /** 0..1 intensity the arranger planned for it */
+  energy?: number;
 }
 
 export interface SectionFx {
@@ -231,6 +238,10 @@ export interface SectionFx {
   impact?: boolean;
   /** silence on the last beat (drop) */
   dropLastBeat?: boolean;
+  /** reversed cymbal swelling into the first beat of the section */
+  swell?: boolean;
+  /** the mix fades out over the section (outro) */
+  fadeOut?: boolean;
 }
 
 export interface Section {
@@ -304,6 +315,26 @@ export interface ChordInfo {
   bars: number;
 }
 
+/** The art direction of a beat, decided before anyone plays a note. */
+export interface ArtDirection {
+  /** the lane inside the style, for example "Trap mélodique" */
+  lane: string;
+  /** the sound in three or four words */
+  color: string[];
+  /** the detail people remember */
+  signature: string;
+  /** instruments chosen for each role */
+  palette: Partial<Record<TrackRole, string>>;
+  /** groove family learned from real drummers, and how much of it */
+  feel: { family: string; pocket: number; loose: number; dynamics: number; realGrooves: number; realFills: number };
+  /** chords per bar in the hook */
+  harmonicRhythm: number;
+  /** what each part does, in the order of the song */
+  plan: string[];
+  /** a few lines from the art director */
+  notes: string[];
+}
+
 /** What the agents remember about how they made the beat. */
 export interface CrewMeta {
   energy: number;
@@ -311,6 +342,10 @@ export interface CrewMeta {
   seed: number;
   structure: 'loop' | 'song';
   dig?: { sampleId: string; style: string; bpm: number; shift: number };
+  /** the art direction the crew followed */
+  vision?: ArtDirection;
+  /** last listening session: scores 0..100 by criterion */
+  review?: Record<string, number>;
 }
 
 export interface Project {
@@ -320,6 +355,8 @@ export interface Project {
   bpm: number;
   /** MPC-style swing, 50 (straight) to 75 */
   swing: number;
+  /** swung note value: 1 = sixteenths (default), 2 = eighths */
+  swingUnit?: 1 | 2;
   key: KeySignature;
   genre?: string;
   mood?: string;

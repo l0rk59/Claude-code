@@ -226,7 +226,17 @@ export function voiceChord(tones: number[], prev: number[] | null, low = 52, hig
     return v;
   }
   const center = (low + high) / 2;
-  const cost = (v: number[]) => {
+  // seconds below the middle of the keyboard are mud
+  const mud = (v: number[]) => {
+    let m = 0;
+    for (let i = 1; i < v.length; i++) {
+      if (v[i] - v[i - 1] <= 2 && v[i - 1] < 57) m += 3;
+      if (v[i] - v[i - 1] === 1) m += 2.5;
+    }
+    return m;
+  };
+  const cost = (v: number[]) => mud(v) + baseCost(v);
+  const baseCost = (v: number[]) => {
     if (!prev || prev.length === 0) {
       const avg = v.reduce((a, b) => a + b, 0) / v.length;
       return Math.abs(avg - center) + (v[v.length - 1] - v[0]) * 0.1;

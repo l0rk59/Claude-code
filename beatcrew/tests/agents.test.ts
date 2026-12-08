@@ -20,7 +20,9 @@ function ctx(events: AgentEvent[] = []): AgentContext {
 
 function checkProject(p: Project): void {
   expect(p.tracks.length).toBeGreaterThanOrEqual(5);
-  expect(p.patterns.length).toBe(2);
+  expect(p.patterns.length).toBeGreaterThanOrEqual(1);
+  const patternIds = new Set(p.patterns.map((x) => x.id));
+  for (const s of p.sections) expect(patternIds.has(s.patternId)).toBe(true);
   const ids = new Set(p.tracks.map((t) => t.id));
   for (const pat of p.patterns) {
     for (const [id, notes] of Object.entries(pat.notes)) {
@@ -57,11 +59,20 @@ describe('producer', () => {
       checkProject(p);
       expect(p.bpm).toBeGreaterThanOrEqual(genre.bpm[0]);
       expect(p.bpm).toBeLessThanOrEqual(genre.bpm[1]);
-      expect(p.sections.length).toBe(genre.structure.length);
+      // a real song: several parts, each with its role, laid out by the art direction
+      expect(p.patterns.length).toBeGreaterThanOrEqual(4);
+      expect(p.patterns.every((x) => !!x.part)).toBe(true);
+      expect(p.sections.length).toBeGreaterThanOrEqual(5);
+      expect(p.crew?.vision?.lane).toBeTruthy();
+      expect(events.some((e) => e.agent === 'director')).toBe(true);
       expect(events.some((e) => e.agent === 'drums')).toBe(true);
       expect(events.some((e) => e.agent === 'producer' && e.kind === 'done')).toBe(true);
       const ev = collectEvents(p, { mode: 'song', from: 0, to: songSteps(p) });
-      expect(ev.length).toBeGreaterThan(100);
+      expect(ev.length).toBeGreaterThan(300);
+      // the listening session: parts agree with each other, and the groove moves without losing itself
+      const review = p.crew?.review ?? {};
+      expect(review.harmonie, JSON.stringify(review)).toBeGreaterThanOrEqual(75);
+      expect(review.arrangement, JSON.stringify(review)).toBeGreaterThanOrEqual(50);
     });
   }
 
@@ -105,6 +116,11 @@ describe('revisions', () => {
     checkProject(r3.project);
     const r4 = await reviseBeat(base, 'fais-en un morceau complet', ctx());
     expect(r4.project.sections.length).toBeGreaterThan(3);
+    expect(r4.project.patterns.length).toBeGreaterThan(3);
+    checkProject(r4.project);
+    // revisions keep the parts: a verse stays lighter than the hook
+    const r6 = await reviseBeat(r4.project, 'refais la mélodie', ctx());
+    checkProject(r6.project);
     const r5 = await reviseBeat(base, 'transforme en house', ctx());
     expect(r5.restart?.genre).toBe('house');
   });

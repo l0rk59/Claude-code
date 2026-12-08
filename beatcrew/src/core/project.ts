@@ -178,6 +178,8 @@ export function normalizeProject(raw: unknown): Project {
             (Array.isArray(v) ? v : []).filter((n) => Number.isFinite(n.step) && Number.isFinite(n.pitch)),
           ]),
         ),
+        ...(pt.part ? { part: pt.part } : {}),
+        ...(Number.isFinite(pt.energy) ? { energy: pt.energy } : {}),
       }))
     : base.patterns;
   const patternIds = new Set(patterns.map((x) => x.id));
@@ -192,6 +194,7 @@ export function normalizeProject(raw: unknown): Project {
     name: p.name || base.name,
     bpm: Math.max(40, Math.min(240, p.bpm || 140)),
     swing: Math.max(50, Math.min(75, p.swing ?? 50)),
+    ...(p.swingUnit === 2 ? { swingUnit: 2 as const } : {}),
     key: p.key ?? base.key,
     genre: p.genre,
     mood: p.mood,

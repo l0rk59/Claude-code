@@ -168,9 +168,12 @@ export async function autoMaster(project: Project, genre: GenreProfile, ctx: Age
   let p: Project = { ...project, master };
   const lines: string[] = [`Chaîne master : glue ${Math.round(master.glue * 100)} %, saturation ${Math.round(master.saturation * 100)} %${master.lofi ? `, vinyle ${Math.round(master.lofi * 100)} %` : ''}, plafond ${master.ceiling} dBFS.`];
   if (!ctx.render) return { project: p, lines };
-  const patternId = p.patterns[0]?.id;
+  // the loudest part (the hook) decides the level; four bars of it are enough to measure
+  const hook = p.patterns.find((x) => x.part === 'hook' || x.part === 'drop' || x.part === 'loop') ?? p.patterns[0];
+  const patternId = hook?.id;
+  const toStep = Math.min(hook?.length ?? 64, 64);
   const measure = async () => {
-    const audio = await ctx.render!(p, { mode: 'pattern', patternId, loops: 1, sampleRate: 22050, tail: 0.3 });
+    const audio = await ctx.render!(p, { mode: 'pattern', patternId, loops: 1, sampleRate: 22050, tail: 0.3, toStep });
     return { loud: measureLoudness(audio), balance: spectralBalance(audio, 80) };
   };
   checkAborted(ctx.signal);

@@ -17,6 +17,14 @@ export interface BassParams {
   high: number;
   complexity: number;
   density: number;
+  /** verse: fewer notes, more room for the voice */
+  light?: boolean;
+  /** the second half of the part moves more (octaves, pick-ups) */
+  variation?: boolean;
+  /** the last bar leads into the next part (an 808 slide, an approach note) */
+  turnaround?: boolean;
+  /** a breathing part (bridge, break): one long root per chord */
+  sustain?: boolean;
 }
 
 export interface BassResult {
@@ -84,6 +92,14 @@ export function generateBass(key: KeySignature, chords: ChordInfo[], kick: Note[
   const root = (step: number) => rootIn(chordAtStep(chords, step).tones[0], p.low, p.high);
   let slides = 0;
 
+  if (p.sustain) {
+    for (const c of chords) {
+      const step = c.bar * 16;
+      if (step >= total) continue;
+      notes.push({ step, len: Math.max(1, Math.min(c.bars * 16, total - step) - 0.1), pitch: root(step), vel: 0.85 });
+    }
+    return { notes, report: `${notes.length} notes tenues (partie qui respire)` };
+  }
   switch (p.style) {
     case '808': {
       const kicks = [...new Set(kick.map((k) => Math.round(k.step)))].filter((s) => s < total).sort((a, b) => a - b);
@@ -112,7 +128,12 @@ export function generateBass(key: KeySignature, chords: ChordInfo[], kick: Note[
         const r = root(s);
         let pitch: number;
         if (s % 16 === 0) pitch = r;
-        else {
+        else if (s % 4 === 0) {
+          // on a beat: a note of the chord (root, fifth or octave), so the strings do not rub
+          const chord = chordAtStep(chords, s);
+          const tones = scale.filter((x) => chord.tones.includes(mod(x, 12)));
+          pitch = tones.length ? tones.reduce((bb, x) => (Math.abs(x - last) < Math.abs(bb - last) ? x : bb), tones[0]) : r;
+        } else {
           const idx = scale.indexOf(last);
           const move = rng.weighted([[0, 0.25], [1, 0.3], [-1, 0.25], [2, 0.1], [4, 0.1]] as const);
           pitch = scale[Math.max(0, Math.min(scale.length - 1, (idx < 0 ? scale.indexOf(r) : idx) + move))] ?? r;
@@ -196,6 +217,36 @@ export function generateBass(key: KeySignature, chords: ChordInfo[], kick: Note[
       break;
     }
   }
-  const kept = notes.filter((n) => n.step < total).map((n) => ({ ...n, len: Math.min(n.len, total - n.step) }));
+  let kept = notes.filter((n) => n.step < total).map((n) => ({ ...n, len: Math.min(n.len, total - n.step) }));
+  if (p.light) {
+    // keep the downbeats and the notes with the kick, drop some of the rest
+    kept = kept.filter((n) => n.step % 16 === 0 || n.slide || rng.chance(0.7));
+  }
+  if (p.variation && p.bars >= 4) {
+    // second half: a few notes jump an octave, as players do when the loop comes round again
+    const half = (p.bars / 2) * 16;
+    for (const n of kept) {
+      if (n.step >= half && n.step % 16 !== 0 && n.pitch + 12 <= p.high + 12 && rng.chance(0.18 + p.octaveJumps * 0.3)) n.pitch += 12;
+    }
+  }
+  if (p.turnaround && p.bars >= 2) {
+    const lastBar = (p.bars - 1) * 16;
+    const firstRoot = rootIn(chordAtStep(chords, 0).tones[0], p.low, p.high);
+    const glide = p.style === '808' || p.style === 'drill808' || p.style === 'log';
+    const at = lastBar + (glide ? 12 : 14);
+    kept = kept.filter((n) => n.step < at);
+    const prev = kept[kept.length - 1];
+    if (prev && prev.step + prev.len > at) prev.len = Math.max(0.5, at - prev.step);
+    if (glide) {
+      // the 808 climbs an octave and slides back down into the next part
+      kept.push({ step: at, len: 2, pitch: (prev?.pitch ?? firstRoot) + 12 > p.high + 12 ? prev?.pitch ?? firstRoot : (prev?.pitch ?? firstRoot) + 12, vel: 0.92, slide: true });
+      kept.push({ step: at + 2, len: 1.9, pitch: firstRoot, vel: 0.88, slide: true });
+    } else {
+      // a chromatic approach note into the root
+      kept.push({ step: at, len: 1.8, pitch: firstRoot + (rng.chance(0.5) ? -1 : 1), vel: 0.8 });
+    }
+    slides += glide ? 2 : 0;
+  }
+  kept.sort((a, b) => a.step - b.step);
   return { notes: kept, report: `${kept.length} notes de basse (${p.style})${slides ? `, ${slides} glissé${slides > 1 ? 's' : ''}` : ''}` };
 }

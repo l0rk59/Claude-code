@@ -46,7 +46,7 @@ describe('claude tools', () => {
 
     const hat = ws.project.tracks.find((t) => t.role === 'hat')!;
     await run(ws, 'write_drum_steps', { pattern_id: A.id, track_id: hat.id, steps: 'x.x.x.x.x.x.x.x.' });
-    expect(ws.project.patterns[0].notes[hat.id].length).toBe(32);
+    expect(ws.project.patterns[0].notes[hat.id].length).toBe(8 * (A.length / 16));
 
     const out = await run(ws, 'set_tempo_and_key', { bpm: 150, key_root: 'G', scale: 'minor' });
     expect(out).toContain('150');

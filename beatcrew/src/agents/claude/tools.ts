@@ -10,7 +10,7 @@ import { findPattern, findTrack, makeBassTrack, makeDrumTrack, makeSamplerTrack,
 import { NOTE_NAMES, SCALES, chordName, midiToName, mod, nameToMidi } from '../../core/theory';
 import { measureLoudness, spectralBalance } from '../../audio/dsp/analysis';
 import { genreById } from '../genres';
-import { redoBass, redoDrums, redoHarmony, redoMelody, transposeProject } from '../producer';
+import { redoBass, redoDrums, redoHarmony, redoMelody, transposeProject, songFromLoop } from '../producer';
 import { buildKit } from '../music/sounds';
 import { buildSections, describeSections } from '../music/arrange';
 import { autoMaster, autoMix } from '../music/mixing';
@@ -531,7 +531,7 @@ const setChords = {
 
 const runLocal = {
   name: 'run_local_agent',
-  description: 'Run a crew member\'s fast procedural engine on the project (both main patterns): drums (new grooves for the genre), bass (follows kick + chords), harmony (new progression + chord/pad parts), melody (new motif-based melody), sound (new drum kit sounds), arranger (song structure), mix (levels by listening), master (loudness). Instant, free, good drafts to refine.',
+  description: 'Run a crew member\'s fast procedural engine on every part of the song (each pattern keeps its role: intro, hook, verse, bridge...): drums (grooves per part, fills every 4/8 bars, feel learned from real drummers), bass (locked to each part\'s kick and chords), harmony (hook progression, contrasting bridge, turnarounds, chord/pad parts), melody (motif stated in the hook, thinned in verses, developed in the bridge, counter-melody in the gaps), sound (new drum kit sounds), arranger (builds the full song form of the style around the hook, or back to an 8-bar loop), mix (levels by listening), master (loudness). Instant, free, good drafts to refine.',
   schema: z.object({
     agent: z.enum(['drums', 'bass', 'harmony', 'melody', 'sound', 'arranger', 'mix', 'master']),
     rolls: z.number().min(0).max(2).optional().describe('drums: hi-hat roll amount'),
@@ -549,7 +549,7 @@ const runLocal = {
     switch (i.agent) {
       case 'drums':
         p = redoDrums(p, genre, rng, { rolls: i.rolls, density: i.density, complexity: i.complexity });
-        report = 'New drums written in both main patterns.';
+        report = `New drums written in ${p.patterns.length} part(s).`;
         break;
       case 'bass':
         p = redoBass(p, genre, rng, { glide: i.glide });
@@ -574,7 +574,11 @@ const runLocal = {
       }
       case 'arranger': {
         const full = (i.structure ?? 'song') === 'song';
-        p = { ...p, sections: buildSections(p.tracks, genre, p.patterns[0].id, (p.patterns[1] ?? p.patterns[0]).id, full) };
+        if (full) p = songFromLoop(p, genre, rng);
+        else {
+          const hook = p.patterns.find((x) => x.part === 'hook' || x.part === 'drop' || x.part === 'loop') ?? p.patterns[0];
+          p = { ...p, sections: buildSections(p.tracks, genre, hook.id, hook.id, false).map((sec) => ({ ...sec, bars: Math.max(1, Math.round(hook.length / 16)) })) };
+        }
         report = describeSections(p.sections, p.bpm);
         break;
       }

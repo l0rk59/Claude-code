@@ -103,8 +103,8 @@ describe('claude crew loop', () => {
     expect(answer).toBe('Fini : hats refaits, tempo à 152.');
     expect(ws.project.bpm).toBe(152);
     const hats = ws.project.patterns[0].notes[hat.id];
-    // "x.x.x.x.x.x.x2x." = 7 hits + a roll of 2 + 1 hit, in each of the 4 bars
-    expect(hats.length).toBe(40);
+    // "x.x.x.x.x.x.x2x." = 7 hits + a roll of 2 + 1 hit, in every bar of the pattern
+    expect(hats.length).toBe(10 * (ws.project.patterns[0].length / 16));
     expect(commits.length).toBeGreaterThanOrEqual(2);
 
     // request settings

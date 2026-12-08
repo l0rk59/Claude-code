@@ -5,6 +5,7 @@ import type { RenderOptions } from '../audio/engine/render';
 import type { SampleStore } from '../audio/samples';
 
 export type AgentId =
+  | 'director'
   | 'producer'
   | 'sound'
   | 'harmony'
@@ -27,7 +28,8 @@ export interface AgentInfo {
 }
 
 export const CREW: Record<AgentId, AgentInfo> = {
-  producer: { id: 'producer', name: 'Maestro', role: 'Producteur', color: '#ffd166', skills: 'Lit ta demande, fait le plan, répartit le travail et valide le résultat.' },
+  director: { id: 'director', name: 'Visio', role: 'Directrice artistique', color: '#f4a6ff', skills: 'Fixe la direction : couleur, palette, signature, groove, plan du morceau. Écoute la version finale comme une A&R.' },
+  producer: { id: 'producer', name: 'Maestro', role: 'Producteur · chef de projet', color: '#ffd166', skills: 'Lit ta demande, planifie, répartit le travail, fait passer les contrôles qualité et renvoie ce qui ne tient pas.' },
   sound: { id: 'sound', name: 'Sona', role: 'Sound designer', color: '#c3b1e1', skills: 'Fabrique les kits de batterie, la 808 et choisit les synthés.' },
   harmony: { id: 'harmony', name: 'Harmo', role: 'Harmoniste', color: '#8c9eff', skills: 'Tonalité, grilles d’accords, voicings, rythme des accords.' },
   melody: { id: 'melody', name: 'Mélo', role: 'Mélodiste', color: '#64ffda', skills: 'Motifs, mélodies, arpèges, contre-chants.' },

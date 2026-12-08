@@ -32,14 +32,20 @@ export interface SectionSpan {
   end: number;
 }
 
-/** MPC swing: 50 = straight, 66 = triplet feel, 75 = maximum. */
-export function swingStep(step: number, swing: number): number {
+/**
+ * MPC swing: 50 = straight, 66 = triplet feel, 75 = maximum. `unit` is the
+ * swung note value in sixteenths: 1 swings sixteenths, 2 swings eighths
+ * (the sixteenths in between follow proportionally).
+ */
+export function swingStep(step: number, swing: number, unit = 1): number {
   const s = Math.max(0, Math.min(0.5, (swing - 50) / 50));
   if (s === 0) return step;
-  const pair = Math.floor(step / 2) * 2;
-  const p = step - pair;
+  const u = unit === 2 ? 2 : 1;
+  const span = 2 * u;
+  const pair = Math.floor(step / span) * span;
+  const p = (step - pair) / u;
   const warped = p < 1 ? p * (1 + s) : 1 + s + (p - 1) * (1 - s);
-  return pair + warped;
+  return pair + warped * u;
 }
 
 export function sectionSpans(project: Project): SectionSpan[] {
@@ -116,6 +122,7 @@ function emitPattern(
   dropFrom: number,
   flat: boolean,
   out: TimelineEvent[],
+  fade = false,
 ): void {
   const L = pattern.length;
   if (L <= 0) return;
@@ -132,21 +139,21 @@ function emitPattern(
         if (local < localFrom || local >= localTo || local >= limit) continue;
         if (local >= dropFrom && track.role !== 'fx') continue;
         if (chains?.continuation.has(i)) continue;
-        const start = offset + k * L + swingStep(n.step, project.swing);
+        const start = offset + k * L + swingStep(n.step, project.swing, project.swingUnit);
         const endLocal = Math.min(local + n.len, limit);
         const ev: TimelineEvent = {
           track,
           step: start,
-          end: offset + endLocal + (swingStep(n.step, project.swing) - n.step),
+          end: offset + endLocal + (swingStep(n.step, project.swing, project.swingUnit) - n.step),
           pitch: n.pitch,
-          vel: n.vel,
+          vel: fade && Number.isFinite(limit) ? n.vel * Math.max(0, 1 - local / limit) ** 0.8 : n.vel,
         };
         const follow = chains?.heads.get(i);
         if (follow) {
           ev.chain = follow
             .filter((f) => k * L + f.step < limit)
             .map((f) => ({
-              step: offset + k * L + swingStep(f.step, project.swing),
+              step: offset + k * L + swingStep(f.step, project.swing, project.swingUnit),
               end: offset + Math.min(k * L + f.step + f.len, limit),
               pitch: f.pitch,
               vel: f.vel,
@@ -176,7 +183,7 @@ export function collectEvents(project: Project, opts: CollectOptions): TimelineE
       const localFrom = Math.max(0, opts.from - span.start);
       const localTo = Math.min(len, opts.to - span.start);
       const dropFrom = span.section.fx.dropLastBeat ? len - 4 : Infinity;
-      emitPattern(project, pattern, span.start, localFrom, localTo, len, include, new Set(span.section.muted), dropFrom, flat, out);
+      emitPattern(project, pattern, span.start, localFrom, localTo, len, include, new Set(span.section.muted), dropFrom, flat, out, !!span.section.fx.fadeOut);
     }
   }
   out.sort((a, b) => a.step - b.step);

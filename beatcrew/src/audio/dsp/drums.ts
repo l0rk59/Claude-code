@@ -290,6 +290,42 @@ export function renderDrum(p: DrumSound, sr: number): Float32Array {
 }
 
 /** Stable key of a drum sound, for caching its rendered sample. */
+const NO_VARIANTS = new Set<DrumSound['type']>(['riser', 'impact']);
+
+/**
+ * The same drum struck by a hand: four round-robin variants (a little
+ * different noise, tone, length and pitch) and three strengths (soft hits are
+ * darker and less punchy). Repeated hits stop sounding like a machine gun.
+ */
+export function drumVariant(p: DrumSound, variant: number, vel: number): DrumSound {
+  if (NO_VARIANTS.has(p.type)) return p;
+  const v = ((Math.round(variant) % 4) + 4) % 4;
+  const layer = vel < 0.45 ? 0 : vel < 0.8 ? 1 : 2;
+  if (v === 0 && layer === 2) return p;
+  const jitter = [0, 1, -1, 0.5][v];
+  const c01 = (x: number) => Math.max(0, Math.min(1, x));
+  const r3 = (x: number) => Math.round(x * 1000) / 1000;
+  return {
+    ...p,
+    seed: p.seed + v * 101,
+    tone: r3(c01(p.tone + jitter * 0.025 - (2 - layer) * 0.07)),
+    decay: r3(Math.max(0.2, p.decay * (1 + jitter * 0.03) * (layer === 0 ? 0.9 : 1))),
+    punch: r3(c01(p.punch - (2 - layer) * 0.12)),
+    tune: r3(p.tune + jitter * 0.06),
+  };
+}
+
+/** Round-robin index of a hit: the same for live playback and offline renders. */
+export function hitVariant(trackId: string, step: number): number {
+  let h = 2166136261;
+  const key = `${trackId}:${Math.round(step * 4)}`;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0) % 4;
+}
+
 export function drumKey(p: DrumSound): string {
   return [p.type, p.tune, p.decay, p.tone, p.punch, p.drive, p.noise, p.seed].map((v) => (typeof v === 'number' ? v.toFixed(3) : v)).join('|');
 }

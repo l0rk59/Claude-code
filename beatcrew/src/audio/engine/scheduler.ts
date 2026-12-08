@@ -6,6 +6,7 @@ import { drumSound } from '../../core/presets';
 import { stepSeconds } from '../../core/project';
 import { sectionSpans, type PlayMode, type TimelineEvent } from '../../core/timeline';
 import { sliceEnd } from '../dsp/edit';
+import { drumVariant, hitVariant } from '../dsp/drums';
 import { dbToGain } from '../../core/theory';
 import type { BufferCache } from './buffers';
 import type { MixGraph } from './graph';
@@ -15,6 +16,8 @@ export class Scheduler {
   private mono = new Map<string, Voice>();
   private choke = new Map<number, Voice>();
   private active = new Set<Voice>();
+  /** round robin for notes played by hand (pads, keyboard) */
+  private live = 0;
 
   constructor(
     private ctx: BaseAudioContext,
@@ -24,7 +27,8 @@ export class Scheduler {
 
   /** Plays one note of a track right now or at `when` (pads, keyboard, previews). */
   playNote(project: Project, track: Track, pitch: number, vel: number, when: number, end: number): Voice | null {
-    return this.trigger(project, track, { step: 0, end: 0, pitch, vel, track }, when, end, () => 0);
+    this.live = (this.live + 1) % 4;
+    return this.trigger(project, track, { step: 0, end: 0, pitch, vel, track }, when, end, () => 0, this.live);
   }
 
   schedule(project: Project, events: TimelineEvent[], toTime: (step: number) => number): void {
@@ -49,18 +53,22 @@ export class Scheduler {
     when: number,
     end: number,
     toTime: (step: number) => number,
+    variant?: number,
   ): Voice | null {
     const dest = this.graph.strip(track).input;
     const velGain = e.vel * e.vel * 0.55 + e.vel * 0.45;
     let voice: Voice | null = null;
 
     if (track.kind === 'drum') {
+      // every hit is a little different: round robin and strength
+      const rr = variant ?? hitVariant(track.id, e.step);
       const buffer = track.sampleId ? this.cache.sample(track.sampleId) : null;
-      const buf = buffer ?? (track.drum ? this.cache.drum(track.drum) : null);
+      const buf = buffer ?? (track.drum ? this.cache.drum(drumVariant(track.drum, rr, e.vel)) : null);
       if (!buf) return null;
-      const rate = Math.pow(2, (e.pitch - 60) / 12);
+      const detune = buffer ? [0, 6, -6, 3][rr] : 0;
+      const rate = Math.pow(2, (e.pitch - 60) / 12 + detune / 1200);
       if (track.chokeGroup) this.choke.get(track.chokeGroup)?.choke(when);
-      voice = playBuffer(this.ctx, dest, buf, { when, rate, gain: velGain });
+      voice = playBuffer(this.ctx, dest, buf, { when, rate, gain: velGain * (buffer ? [1, 0.97, 0.985, 0.96][rr] : 1) });
       if (track.chokeGroup) this.choke.set(track.chokeGroup, voice);
       return voice;
     }
@@ -145,6 +153,16 @@ export class Scheduler {
         if (fx.impact) {
           const buf = this.cache.drum(drumSound('impact', { seed: 4 }));
           const v = playBuffer(this.ctx, this.graph.fxInput, buf, { when: t, rate: 1, gain: 0.9 });
+          this.active.add(v);
+        }
+      }
+      if (fx.swell && span.start > 0) {
+        // a reversed crash that peaks exactly on the first beat of the section
+        const buf = this.cache.reversedDrum(drumSound('crash', { seed: 7, decay: 1.2, tone: 0.55 }));
+        const startAt = toTime(span.start) - buf.duration;
+        const startStep = span.start - buf.duration / stepSec;
+        if (startStep >= from && startStep < to) {
+          const v = playBuffer(this.ctx, this.graph.fxInput, buf, { when: Math.max(this.ctx.currentTime, startAt), rate: 1, gain: 0.55, offset: Math.max(0, this.ctx.currentTime - startAt) });
           this.active.add(v);
         }
       }

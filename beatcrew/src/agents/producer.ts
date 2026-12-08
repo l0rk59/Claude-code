@@ -3,20 +3,24 @@
 // mix, mastering), then the critic. Also understands change requests in
 // plain French without any connection (keywords), for the offline mode.
 
-import type { ChordInfo, DrumType, KeySignature, Note, Project, ScaleName, Track } from '../core/types';
+import type { ChordInfo, DrumType, KeySignature, Note, PartKind, Pattern, Project, ScaleName, Track } from '../core/types';
 import { Rng } from '../core/random';
-import { DEFAULT_FX, DEFAULT_MASTER } from '../core/presets';
-import { makeSamplerTrack, newPattern } from '../core/project';
+import { DEFAULT_FX, DEFAULT_MASTER, SYNTH_PRESETS } from '../core/presets';
+import { makeSamplerTrack, newSection } from '../core/project';
 import { NOTE_NAMES, chordName, keyLabel, mod, transposeInterval } from '../core/theory';
 import { GENRES, genreById, type GenreProfile } from './genres';
-import { buildKit, makeBass, makeInstrument, pickPreset, tuneKit } from './music/sounds';
-import { chordPart, generateProgression, padPart, chooseKey } from './music/harmony';
+import { buildKit, makeBass, makeInstrument, tuneKit } from './music/sounds';
+import { chordPart, chooseKey, contrastProgression, generateProgression, padPart, tileProgression, withTurnaround } from './music/harmony';
 import { generateDrums } from './music/drums';
 import { generateBass } from './music/bass';
-import { generateMelody } from './music/melody';
-import { buildSections, describeSections } from './music/arrange';
+import { counterRange, fitMelody, generateCounter, generateMelody, thinMelody } from './music/melody';
+import { describeSections } from './music/arrange';
 import { autoMaster, autoMix } from './music/mixing';
 import { digRecord, flipBreak, flipRecord, type DigResult } from './music/digger';
+import { feelOf, formFor, lanesOf, planDirection, type Direction, type PartPlan } from './music/direction';
+import { composeSong } from './music/compose';
+import { reviewProject } from './music/critic';
+import type { Feel } from './music/groove';
 import { checkAborted, type AgentContext, type Brief } from './types';
 
 export interface PromptHints {
@@ -131,13 +135,13 @@ function drumRefs(tracks: Track[]) {
   return tracks.filter((t) => t.kind === 'drum' && t.drum).map((t) => ({ id: t.id, role: t.role, type: t.drum!.type as DrumType }));
 }
 
-/** A score as shown to the user (the critic adds a little noise to break ties). */
-function pct(score: number): number {
-  return Math.round(Math.max(0, Math.min(1, score)) * 100);
-}
-
 function clamp01(x: number): number {
   return Math.max(0, Math.min(1, x));
+}
+
+/** Expected share of drum hits played off the grid, for the review. */
+function humanExpected(feel: Feel): number {
+  return Math.min(0.9, (feel.pocket + feel.loose) * 1.5);
 }
 
 export async function produceBeat(brief: Brief, ctx: AgentContext): Promise<Project> {
@@ -149,26 +153,35 @@ export async function produceBeat(brief: Brief, ctx: AgentContext): Promise<Proj
   const energy = clamp01(brief.energy + (hints.energy ?? 0));
   const complexity = clamp01(hints.complexity ?? brief.complexity);
   const log = ctx.log;
-
-  log('producer', 'start', `Brief reçu : ${genre.name}, ambiance ${mood}${brief.prompt ? ` — « ${brief.prompt.slice(0, 140)} »` : ''}.`);
-  let bpm = brief.bpm ?? hints.bpm;
-  if (!bpm) {
-    const [lo, hi] = genre.bpm;
-    const moodShift = mood === 'chill' || mood === 'planant' || mood === 'mélancolique' ? -0.15 : mood === 'énergique' || mood === 'agressif' ? 0.15 : 0;
-    bpm = Math.round(lo + (hi - lo) * clamp01(0.5 + (energy - 0.5) * 0.6 + moodShift + rng.float(-0.25, 0.25)));
-  }
-  const swing = Math.round(rng.float(genre.swing[0], genre.swing[1]));
-  const key = chooseKey(genre, mood, rng, brief.key ?? hints.key);
   const full = brief.structure === 'song';
+
+  log('producer', 'start', `Brief reçu : ${genre.name}, ambiance ${mood}${brief.prompt ? ` — « ${brief.prompt.slice(0, 140)} »` : ''}. Je réunis l’équipe.`);
+
+  // sampling is decided first: a melodic sample changes the whole direction
   const canSample = !!ctx.render;
   const wantSample = brief.sampling === 'on' || hints.sample === true || (brief.sampling === 'auto' && hints.sample !== false && rng.chance(genre.sampling));
   const useSample = wantSample && canSample;
   if (wantSample && !canSample) log('producer', 'warn', 'Pas de moteur audio disponible : je fais ce beat sans sample.');
-  log('producer', 'info', `Plan : ${bpm} BPM, swing ${swing} %, ${keyLabel(key)}, ${full ? 'morceau complet' : 'boucle de 4 mesures'}${useSample ? ', construit autour d’un sample' : ''}. J’envoie l’équipe.`);
+  const digStyle = useSample ? (hints.sample && /break|batterie/.test((brief.prompt ?? '').toLowerCase()) ? 'break' as const : rng.pick(genre.digStyles)) : null;
+  const melodicSample = !!digStyle && digStyle !== 'break';
 
-  // 1. sound design
-  log('sound', 'start', 'Je fabrique un kit pour ce style…');
-  const kit = buildKit(genre, mood, rng);
+  // 0. art direction
+  log('director', 'start', 'J’écris la direction artistique avant que quiconque joue une note…');
+  const dir = planDirection(genre, mood, rng, { energy, complexity, structure: brief.structure, melodyPreset: hints.melodyPreset, melodicSample });
+  let bpm = brief.bpm ?? hints.bpm;
+  if (!bpm) {
+    const [lo, hi] = genre.bpm;
+    const moodShift = mood === 'chill' || mood === 'planant' || mood === 'mélancolique' ? -0.15 : mood === 'énergique' || mood === 'agressif' ? 0.15 : 0;
+    bpm = Math.round(lo + (hi - lo) * clamp01(0.5 + (energy - 0.5) * 0.6 + moodShift + (dir.lane.tempo ?? 0) * 0.3 + rng.float(-0.2, 0.2)));
+  }
+  const swing = Math.round(rng.float(genre.swing[0], genre.swing[1]));
+  const key = chooseKey(genre, mood, rng, brief.key ?? hints.key);
+  log('director', 'done', dir.art.notes[0], [...dir.art.notes.slice(1), '', 'Plan du morceau :', ...dir.art.plan.map((l) => `· ${l}`)].join('\n'));
+  log('producer', 'info', `Plan de production : ${bpm} BPM, swing ${swing} %${dir.feel.swingUnit === 2 && swing > 51 ? ' (sur les croches)' : ''}, ${keyLabel(key)}, ${full ? `morceau de ${dir.form.sections.reduce((a, x) => a + x.bars, 0)} mesures en ${dir.form.sections.length} sections` : 'boucle de 8 mesures'}${useSample ? ', construit autour d’un sample' : ''}. Chaque partie passe un contrôle qualité.`);
+
+  // 1. sound design, from the palette
+  log('sound', 'start', `Je monte la palette : ${Object.values(dir.palette).filter(Boolean).join(', ') || 'batterie et basse'}…`);
+  const kit = buildKit(genre, mood, rng, { toms: dir.feel.realFills >= 0.4 });
   const tunedCount = tuneKit(kit, key);
   const tracks: Track[] = [...kit];
   let bass: Track | null = null;
@@ -176,41 +189,37 @@ export async function produceBeat(brief: Brief, ctx: AgentContext): Promise<Proj
     bass = makeBass(genre, mood, rng);
     tracks.push(bass);
   }
-  log('sound', 'done', `Kit prêt : ${kit.map((t) => t.name).join(', ')}${bass ? ` + ${bass.name}` : ''}.${tunedCount ? ` ${tunedCount} sons accordés en ${keyLabel(key)}.` : ''}`);
+  const chordsInst = dir.palette.chords && !melodicSample ? makeInstrument('chords', dir.palette.chords, mood, rng, ctx.samples) : undefined;
+  const melodyInst = dir.palette.melody && (!melodicSample || rng.chance(0.4)) ? makeInstrument('melody', dir.palette.melody, mood, rng, ctx.samples) : undefined;
+  const counterInst = dir.palette.counter ? makeInstrument('counter', dir.palette.counter, mood, rng, ctx.samples) : undefined;
+  if (counterInst) counterInst.track.name = `Contre-chant (${counterInst.track.name.toLowerCase()})`;
+  log('sound', 'done', `Kit prêt : ${kit.map((t) => t.name).join(', ')}${bass ? ` + ${bass.name}` : ''}.${tunedCount ? ` ${tunedCount} sons accordés en ${keyLabel(key)}.` : ''} Chaque coup aura ses variantes (comme une main qui ne frappe jamais deux fois pareil).`);
   checkAborted(ctx.signal);
 
-  const A = newPattern('Refrain (A)', 64);
-  const B = newPattern('Couplet (B)', 64);
-  let chords: ChordInfo[] | null = null;
-  let dig: DigResult | undefined;
-
   // 2. sampling
-  if (useSample) {
-    const styles = hints.sample && /break|batterie/.test((brief.prompt ?? '').toLowerCase()) ? ['break' as const] : genre.digStyles;
-    const style = rng.pick(styles);
-    const shift = genre.id === 'boombap' && style !== 'break' && rng.chance(0.5) ? rng.pick([3, 4, 5]) : 0;
-    log('digger', 'start', `Je pars digger un disque ${style === 'break' ? 'de batterie' : style}${shift ? ` que je vais accélérer de ${shift} demi-tons (soul accélérée)` : ''}…`);
+  let dig: DigResult | undefined;
+  let chops: { track: Track; notes: Note[]; bars: number } | undefined;
+  let sampleChords: ChordInfo[] | null = null;
+  if (digStyle) {
+    const shift = genre.id === 'boombap' && digStyle !== 'break' && rng.chance(0.5) ? rng.pick([3, 4, 5]) : 0;
+    log('digger', 'start', `Je pars digger un disque ${digStyle === 'break' ? 'de batterie' : digStyle}${shift ? ` que je vais accélérer de ${shift} demi-tons (soul accélérée)` : ''}…`);
     try {
-      dig = await digRecord({ style, bpm, key, shift }, rng, ctx);
-      const chops = makeSamplerTrack(dig.sampleId, {
-        name: style === 'break' ? 'Break (chops)' : 'Sample (chops)',
+      dig = await digRecord({ style: digStyle, bpm, key, shift }, rng, ctx);
+      const track = makeSamplerTrack(dig.sampleId, {
+        name: digStyle === 'break' ? 'Break (chops)' : 'Sample (chops)',
         role: 'chops',
         sampler: { mode: 'slices', slices: dig.slices, pitch: dig.shift, choke: true, attack: 0.003, release: 0.02, sampleBpm: dig.bpm },
       });
-      tracks.push(chops);
-      if (style === 'break') {
-        const fA = flipBreak(dig, 4, genre, rng);
-        const fB = flipBreak(dig, 4, genre, rng);
-        A.notes[chops.id] = fA.notes;
-        B.notes[chops.id] = fB.notes;
-        log('digger', 'done', fA.report);
+      tracks.push(track);
+      if (digStyle === 'break') {
+        const f = flipBreak(dig, 4, genre, rng);
+        chops = { track, notes: f.notes, bars: 4 };
+        log('digger', 'done', f.report);
       } else {
-        // the verse keeps the same chops so the harmony stays the same
-        const fA = flipRecord(dig, 4, rng);
-        A.notes[chops.id] = fA.notes;
-        B.notes[chops.id] = fA.notes;
-        chords = fA.chords;
-        log('digger', 'done', fA.report);
+        const f = flipRecord(dig, 4, rng);
+        chops = { track, notes: f.notes, bars: 4 };
+        sampleChords = f.chords;
+        log('digger', 'done', f.report);
       }
     } catch (e) {
       if ((e as Error).name === 'AbortError') throw e;
@@ -218,87 +227,21 @@ export async function produceBeat(brief: Brief, ctx: AgentContext): Promise<Proj
     }
   }
   checkAborted(ctx.signal);
+  for (const inst of [chordsInst, melodyInst, counterInst]) if (inst) tracks.push(inst.track);
 
-  // 3. harmony
-  const richness = mood === 'planant' || mood === 'romantique' || mood === 'chill' ? 0.5 : 0.1;
-  if (!chords) {
-    log('harmony', 'start', `Je cherche une grille en ${keyLabel(key)}…`);
-    chords = generateProgression(genre, key, { bars: 4, complexity, richness }, rng);
-    log('harmony', 'done', `Grille : ${chords.map((c) => c.name).join(' → ')}.`);
-  } else {
-    log('harmony', 'info', `Je suis les accords du sample : ${chords.map((c) => c.name).join(' → ')}.`);
-  }
-  const melodicSample = dig && dig.style !== 'break';
-  if (genre.chords && !melodicSample && rng.chance(genre.chords.presence)) {
-    const preset = pickPreset(genre.chords.presets, mood, rng);
-    const inst = makeInstrument('chords', preset, mood, rng, ctx.samples);
-    const notes = chordPart(chords, { rhythm: genre.chords.rhythm, low: Math.max(inst.range[0], genre.chords.low), high: Math.min(inst.range[1] + 4, genre.chords.high), bars: 4 }, rng);
-    A.notes[inst.track.id] = notes;
-    B.notes[inst.track.id] = notes;
-    tracks.push(inst.track);
-    log('harmony', 'info', `Accords joués au ${inst.track.name.toLowerCase()} (${genre.chords.rhythm}).`);
-  }
-  checkAborted(ctx.signal);
-
-  // 4. drums
-  log('drums', 'start', 'Je programme la batterie…');
-  const refs = drumRefs(tracks);
+  // 3. composition, part by part, with quality gates
+  log('arranger', 'start', full ? 'Je découpe le morceau en parties : chacune aura son rôle (entrée, montée, refrain, respiration).' : 'Boucle de 8 mesures : une phrase de 4 mesures, sa réponse, un fill pour relancer.');
   const rolls = (hints.rolls ?? 1) * (0.6 + energy * 0.8);
-  const dA = generateDrums(genre, refs, { bars: 4, density: (energy - 0.5) * 1.2, rolls, complexity, variant: 'A', fill: true }, rng);
-  const dB = generateDrums(genre, refs, { bars: 4, density: (energy - 0.5) * 1.2 - 0.15, rolls, complexity, variant: 'B', fill: rng.chance(0.5) }, rng);
-  Object.assign(A.notes, dA.notes);
-  Object.assign(B.notes, dB.notes);
-  log('drums', 'done', 'Batterie du refrain et du couplet prête.', dA.report);
-  log('critic', 'info', `Batterie : ${pct(dA.score)}/100 (refrain), ${pct(dB.score)}/100 (couplet).`);
+  const kick = tracks.find((t) => t.role === 'kick');
+  const composed = composeSong({
+    genre, dir, key, energy, complexity, rolls, log, rng: rng.fork(),
+    sampleChords,
+    tracks: { drums: drumRefs(tracks), kick, bass: bass ?? undefined, chords: chordsInst, melody: melodyInst, counter: counterInst, chops },
+  });
+  for (const pt of composed.patterns) for (const t of tracks) pt.notes[t.id] = pt.notes[t.id] ?? [];
   checkAborted(ctx.signal);
-
-  // 5. bass
-  if (bass) {
-    log('bass', 'start', 'Je cale la basse sur le kick et les accords…');
-    const kick = tracks.find((t) => t.role === 'kick');
-    const bp = { bars: 4, style: genre.bass.style, glide: genre.bass.glide, octaveJumps: genre.bass.octaveJumps, low: genre.bass.low, high: genre.bass.high, complexity, density: energy - 0.5 };
-    const bA = generateBass(key, chords, kick ? A.notes[kick.id] ?? [] : [], bp, rng);
-    const bB = generateBass(key, chords, kick ? B.notes[kick.id] ?? [] : [], bp, rng);
-    A.notes[bass.id] = bA.notes;
-    B.notes[bass.id] = bB.notes;
-    log('bass', 'done', bA.report + '.');
-  }
-  checkAborted(ctx.signal);
-
-  // 6. melody and counter-melody
-  const wantMelody = !!genre.melody && (rng.chance(genre.melody.presence) || !!hints.melodyPreset);
-  if (genre.melody && wantMelody && !(melodicSample && rng.chance(0.6))) {
-    const preset = hints.melodyPreset ?? pickPreset(genre.melody.presets, mood, rng);
-    const inst = makeInstrument('melody', preset, mood, rng, ctx.samples);
-    log('melody', 'start', `J’écris la mélodie (${inst.track.name.toLowerCase()})…`);
-    const density = clamp01(genre.melody.density + (energy - 0.5) * 0.3);
-    const mp = { bars: 4, style: genre.melody.style, density, low: inst.range[0], high: inst.range[1], triplets: genre.melody.triplets, complexity };
-    const mA = generateMelody(key, chords, mp, rng);
-    const mB = generateMelody(key, chords, { ...mp, density: density * 0.55, style: genre.melody.style === 'arp' ? 'arp' : 'sparse' }, rng);
-    A.notes[inst.track.id] = mA.notes;
-    B.notes[inst.track.id] = mB.notes;
-    tracks.push(inst.track);
-    log('melody', 'done', `Mélodie du refrain : ${mA.notes.length} notes ; couplet plus aéré : ${mB.notes.length} notes.`, mA.report);
-    log('critic', 'info', `Mélodie : ${pct(mA.score)}/100.`);
-  }
-  if (genre.counter && rng.chance(genre.counter.presence)) {
-    const preset = pickPreset(genre.counter.presets, mood, rng);
-    const inst = makeInstrument('counter', preset, mood, rng, ctx.samples);
-    inst.track.name = `Nappe (${inst.track.name.toLowerCase()})`;
-    A.notes[inst.track.id] = padPart(chords, Math.max(57, inst.range[0]), Math.min(81, inst.range[1]));
-    tracks.push(inst.track);
-    log('melody', 'info', `Contre-chant en nappe (${preset}) sur le refrain.`);
-  }
-  for (const t of tracks) {
-    A.notes[t.id] = A.notes[t.id] ?? [];
-    B.notes[t.id] = B.notes[t.id] ?? [];
-  }
-  checkAborted(ctx.signal);
-
-  // 7. arrangement
-  log('arranger', 'start', full ? 'Je construis la structure du morceau…' : 'Boucle de 4 mesures, prête à tourner.');
-  const sections = buildSections(tracks, genre, A.id, B.id, full);
-  if (full) log('arranger', 'done', describeSections(sections, bpm));
+  if (full) log('arranger', 'done', describeSections(composed.sections, bpm));
+  log('producer', 'info', `Contrôles qualité passés sur ${composed.patterns.length} parties.`, composed.gates.join('\n'));
 
   const now = Date.now();
   let project: Project = {
@@ -307,29 +250,31 @@ export async function produceBeat(brief: Brief, ctx: AgentContext): Promise<Proj
     name: brief.name || beatName(mood, rng),
     bpm,
     swing,
+    ...(dir.feel.swingUnit === 2 ? { swingUnit: 2 as const } : {}),
     key,
     genre: genre.id,
     mood,
     tracks,
-    patterns: [A, B],
-    sections,
+    patterns: composed.patterns,
+    sections: composed.sections,
     master: { ...DEFAULT_MASTER },
     fx: { ...DEFAULT_FX },
-    chords: { [A.id]: chords, [B.id]: chords },
+    chords: composed.chords,
     crew: {
       energy,
       complexity,
       seed,
       structure: brief.structure,
       dig: dig ? { sampleId: dig.sampleId, style: dig.style, bpm: dig.bpm, shift: dig.shift } : undefined,
+      vision: dir.art,
     },
     createdAt: now,
     updatedAt: now,
   };
 
-  // 8. mix and master
+  // 4. mix and master
   log('mix', 'start', ctx.render ? 'J’écoute chaque piste et je règle les niveaux…' : 'Je règle le mix selon le style…');
-  const mixed = await autoMix(project, genre, ctx, A.id);
+  const mixed = await autoMix(project, genre, ctx, composed.patterns[0].id);
   project = mixed.project;
   log('mix', 'done', `Mix réglé (${project.tracks.length} pistes).`, mixed.lines.join('\n'));
   checkAborted(ctx.signal);
@@ -338,21 +283,52 @@ export async function produceBeat(brief: Brief, ctx: AgentContext): Promise<Proj
   project = mastered.project;
   log('master', 'done', mastered.lufs !== undefined ? `Volume final ${mastered.lufs.toFixed(1)} LUFS (cible ${genre.mix.lufs}).` : 'Chaîne master réglée.', mastered.lines.join('\n'));
 
-  log('critic', 'done', `Verdict : ${verdict(dA.score)}. Rien n’est figé : tout est modifiable à la main ou en demandant à l’équipe.`);
-  log('producer', 'done', `« ${project.name} » est prêt : ${genre.name}, ${bpm} BPM, ${keyLabel(key)}, ${tracks.length} pistes.`);
+  // 5. the listening session
+  const review = reviewProject(project, { lockExpected: ['808', 'dembow'].includes(genre.bass.style), humanExpected: humanExpected(dir.feel) });
+  project = { ...project, crew: { ...project.crew!, review: review.scores } };
+  const scoreLine = Object.entries(review.scores).map(([k, v]) => `${k} ${v}/100`).join(' · ');
+  log('critic', 'done', `Écoute : ${scoreLine}.`, review.lines.join('\n'));
+  log('director', 'done', aAndR(review.scores, dir), review.lines.join('\n'));
+  log('producer', 'done', `« ${project.name} » est prêt : ${dir.lane.name}, ${bpm} BPM, ${keyLabel(key)}, ${tracks.length} pistes. Rien n’est figé : tout se modifie à la main ou en demandant à l’équipe.`);
   return project;
 }
 
-function verdict(score: number): string {
-  if (score > 0.85) return 'groove solide, fidèle au style';
-  if (score > 0.7) return 'bon groove, avec sa personnalité';
-  return 'groove original, un peu éloigné du style';
+/** Visio's verdict, in the words of an A&R. */
+function aAndR(scores: Record<string, number>, dir: Direction): string {
+  const weak = Object.entries(scores).filter(([, v]) => v < 70).map(([k]) => k);
+  const strong = Object.entries(scores).filter(([, v]) => v >= 85).map(([k]) => k);
+  if (weak.length === 0) return `Validé. La direction « ${dir.lane.name} » est tenue de bout en bout${strong.length ? ` ; points forts : ${strong.join(', ')}` : ''}. Prêt à poser une voix dessus.`;
+  return `Validé avec réserves : ${weak.join(', ')} à retravailler${strong.length ? ` (points forts : ${strong.join(', ')})` : ''}. Demande « refais la ${weak.includes('harmonie') ? 'mélodie' : weak.includes('basse') ? 'basse' : 'batterie'} » pour une autre prise.`;
 }
 
 // ---------------------------------------------------------------- revisions
 
-function patternsAB(p: Project) {
-  return { A: p.patterns[0], B: p.patterns[1] ?? p.patterns[0] };
+/** What a part does, read from the pattern (its kind) and from what it actually contains. */
+function partPlanOf(p: Project, pt: Pattern, index: number): PartPlan {
+  const kind: PartKind = pt.part ?? (index === 0 ? 'hook' : index === 1 ? 'verse' : 'hook');
+  const has = (role: Track['role']) => p.tracks.some((t) => t.role === role && (pt.notes[t.id]?.length ?? 0) > 0);
+  const hasDrums = p.tracks.some((t) => t.kind === 'drum' && (pt.notes[t.id]?.length ?? 0) > 0);
+  const lead = kind === 'verse' || kind === 'intro' || kind === 'bridge' || kind === 'build' || kind === 'break';
+  const drums = !hasDrums ? 'none' : kind === 'verse' ? 'light' : kind === 'bridge' ? 'sparse' : kind === 'build' ? 'build' : kind === 'intro' ? 'intro' : 'full';
+  return {
+    id: pt.id,
+    kind,
+    name: pt.name,
+    bars: Math.max(1, Math.round(pt.length / 16)),
+    energy: pt.energy ?? (kind === 'hook' || kind === 'drop' || kind === 'loop' ? 0.9 : kind === 'verse' ? 0.62 : 0.4),
+    drums,
+    bass: has('bass'),
+    chords: !has('chords') ? 'none' : kind === 'hook' || kind === 'verse' || kind === 'drop' || kind === 'loop' ? 'full' : 'sustain',
+    melody: !has('melody') ? 'none' : kind === 'verse' ? 'thin' : kind === 'bridge' || kind === 'break' || kind === 'build' ? 'variation' : 'full',
+    counter: has('counter'),
+    extras: kind === 'hook' || kind === 'drop' || kind === 'loop',
+    harmony: kind === 'bridge' || kind === 'break' ? 'contrast' : 'main',
+    turnaround: lead,
+  };
+}
+
+function hookPattern(p: Project): Pattern {
+  return p.patterns.find((x) => x.part === 'hook' || x.part === 'drop' || x.part === 'loop') ?? p.patterns[0];
 }
 
 function trackByRole(p: Project, role: Track['role']): Track | undefined {
@@ -362,22 +338,47 @@ function trackByRole(p: Project, role: Track['role']): Track | undefined {
 function rangeOf(t: Track | undefined, fallback: [number, number]): [number, number] {
   if (!t) return fallback;
   if (t.kind === 'sampler') return [64, 84];
-  const presetRange: Record<string, [number, number]> = { bells: [64, 96], flute: [62, 96], musicbox: [69, 100], piano: [55, 84], epiano: [55, 84], lead: [60, 91], supersaw: [55, 91] };
-  return presetRange[t.synth?.preset ?? ''] ?? fallback;
+  return SYNTH_PRESETS[t.synth?.preset ?? '']?.range ?? fallback;
+}
+
+function feelFor(p: Project, genre: GenreProfile): Feel {
+  const base = feelOf(genre.id);
+  const v = p.crew?.vision?.feel;
+  return v ? { ...base, family: v.family as Feel['family'], pocket: v.pocket, loose: v.loose, dynamics: v.dynamics, realGrooves: v.realGrooves, realFills: v.realFills } : base;
+}
+
+function laneFor(p: Project, genre: GenreProfile) {
+  return lanesOf(genre.id).find((l) => l.name === p.crew?.vision?.lane);
+}
+
+function withPatterns(p: Project, map: (pt: Pattern, i: number) => Record<string, Note[]> | null): Project {
+  return { ...p, patterns: p.patterns.map((pt, i) => { const n = map(pt, i); return n ? { ...pt, notes: { ...pt.notes, ...n } } : pt; }) };
 }
 
 export function redoDrums(p: Project, genre: GenreProfile, rng: Rng, opts: { rolls?: number; density?: number; complexity?: number }): Project {
   const refs = drumRefs(p.tracks);
   const energy = p.crew?.energy ?? 0.5;
   const complexity = opts.complexity ?? p.crew?.complexity ?? 0.5;
-  const { A, B } = patternsAB(p);
-  const base = { bars: Math.max(1, A.length / 16), density: opts.density ?? (energy - 0.5) * 1.2, rolls: opts.rolls ?? 0.6 + energy * 0.8, complexity };
-  const dA = generateDrums(genre, refs, { ...base, variant: 'A', fill: true }, rng);
-  const dB = generateDrums(genre, refs, { ...base, density: base.density - 0.15, variant: 'B', fill: rng.chance(0.5) }, rng);
-  return {
-    ...p,
-    patterns: p.patterns.map((pt) => (pt.id === A.id ? { ...pt, notes: { ...pt.notes, ...dA.notes } } : pt.id === B.id ? { ...pt, notes: { ...pt.notes, ...dB.notes } } : pt)),
-  };
+  const feel = feelFor(p, genre);
+  const club = ['house', 'ukg', 'amapiano', 'dnb', 'jerseyclub'].includes(genre.id);
+  return withPatterns(p, (pt, i) => {
+    const plan = partPlanOf(p, pt, i);
+    if (plan.drums === 'none') return null;
+    const d = generateDrums(genre, refs, {
+      bars: plan.bars,
+      density: opts.density ?? (plan.energy - 0.6) * 1.2 + (energy - 0.5) * 0.4,
+      rolls: opts.rolls ?? (0.6 + energy * 0.8) * (0.6 + plan.energy * 0.6),
+      complexity,
+      variant: plan.kind === 'verse' ? 'B' : 'A',
+      fill: plan.kind !== 'outro',
+      mode: plan.drums,
+      extras: plan.extras,
+      feel,
+      club,
+      takes: 6,
+    }, rng.fork());
+    return d.notes;
+  });
 }
 
 export function redoBass(p: Project, genre: GenreProfile, rng: Rng, opts: { glide?: number }): Project {
@@ -385,54 +386,150 @@ export function redoBass(p: Project, genre: GenreProfile, rng: Rng, opts: { glid
   if (!bass) return p;
   const kick = trackByRole(p, 'kick');
   const complexity = p.crew?.complexity ?? 0.5;
-  const energy = p.crew?.energy ?? 0.5;
-  const patterns = p.patterns.map((pt) => {
+  return withPatterns(p, (pt, i) => {
+    const plan = partPlanOf(p, pt, i);
     const chords = p.chords[pt.id] ?? p.chords[p.patterns[0].id];
-    if (!chords) return pt;
+    if (!chords || (!plan.bass && p.patterns.length > 1 && pt.part)) return null;
     const res = generateBass(p.key, chords, kick ? pt.notes[kick.id] ?? [] : [], {
-      bars: Math.max(1, pt.length / 16), style: genre.bass.style, glide: opts.glide ?? genre.bass.glide, octaveJumps: genre.bass.octaveJumps,
-      low: genre.bass.low, high: genre.bass.high, complexity, density: energy - 0.5,
-    }, rng);
-    return { ...pt, notes: { ...pt.notes, [bass.id]: res.notes } };
+      bars: plan.bars, style: genre.bass.style, glide: opts.glide ?? genre.bass.glide, octaveJumps: genre.bass.octaveJumps,
+      low: genre.bass.low, high: genre.bass.high, complexity, density: plan.energy - 0.5,
+      light: plan.kind === 'verse' && genre.bass.style !== 'walking', variation: plan.bars >= 8, turnaround: plan.turnaround && !!pt.part,
+      sustain: plan.drums === 'sparse' || plan.drums === 'none' || plan.drums === 'intro',
+    }, rng.fork());
+    return { [bass.id]: res.notes };
   });
-  return { ...p, patterns };
 }
 
 export function redoMelody(p: Project, genre: GenreProfile, rng: Rng, opts: { density?: number }): Project {
   const mel = trackByRole(p, 'melody');
   if (!mel || !genre.melody) return p;
   const [low, high] = rangeOf(mel, [62, 88]);
-  const { A, B } = patternsAB(p);
-  const chords = p.chords[A.id];
-  if (!chords) return p;
+  const hookPt = hookPattern(p);
+  const hookChords = p.chords[hookPt.id] ?? p.chords[p.patterns[0].id];
+  if (!hookChords) return p;
+  const lane = laneFor(p, genre);
+  const style = lane?.melodyStyle ?? genre.melody.style;
   const density = opts.density ?? genre.melody.density;
-  const mp = { bars: Math.max(1, A.length / 16), style: genre.melody.style, density, low, high, triplets: genre.melody.triplets, complexity: p.crew?.complexity ?? 0.5 };
-  const mA = generateMelody(p.key, chords, mp, rng);
-  const mB = generateMelody(p.key, chords, { ...mp, density: density * 0.55, style: genre.melody.style === 'arp' ? 'arp' : 'sparse' }, rng);
-  return {
-    ...p,
-    patterns: p.patterns.map((pt) => (pt.id === A.id ? { ...pt, notes: { ...pt.notes, [mel.id]: mA.notes } } : pt.id === B.id ? { ...pt, notes: { ...pt.notes, [mel.id]: mB.notes } } : pt)),
-  };
+  const hookBars = Math.max(1, Math.round(hookPt.length / 16));
+  const bars = Math.min(8, hookBars);
+  const hook = generateMelody(p.key, tileProgression(hookChords, bars), { bars, style, density, low, high, triplets: genre.melody.triplets, complexity: p.crew?.complexity ?? 0.5 }, rng.fork());
+  const counter = trackByRole(p, 'counter');
+  return withPatterns(p, (pt, i) => {
+    const plan = partPlanOf(p, pt, i);
+    const chords = p.chords[pt.id] ?? hookChords;
+    const out: Record<string, Note[]> = {};
+    if (plan.melody === 'none' && pt.part) return null;
+    let notes: Note[];
+    if (plan.melody === 'variation' || plan.harmony === 'contrast') {
+      notes = generateMelody(p.key, chords, { bars: plan.bars, style, density: density * 0.7, low, high, triplets: 0, complexity: p.crew?.complexity ?? 0.5, motif: hook.motif, variation: true, drafts: 12 }, rng.fork()).notes;
+    } else {
+      const fitted = fitMelody(p.key, chords, hook.notes, bars, plan.bars, low, high);
+      notes = plan.melody === 'thin' ? thinMelody(fitted, plan.bars) : fitted;
+    }
+    out[mel.id] = notes;
+    if (counter && (pt.notes[counter.id]?.length ?? 0) > 0) {
+      const [cl, ch] = counterRange(notes, rangeOf(counter, [55, 79]));
+      out[counter.id] = generateCounter(p.key, chords, notes, { bars: plan.bars, low: cl, high: ch }, rng.fork());
+    }
+    return out;
+  });
 }
 
 export function redoHarmony(p: Project, genre: GenreProfile, rng: Rng): Project {
-  const { A } = patternsAB(p);
-  const bars = Math.max(1, A.length / 16);
-  const chords = generateProgression(genre, p.key, { bars, complexity: p.crew?.complexity ?? 0.5, richness: 0.2 }, rng);
+  const hookPt = hookPattern(p);
+  const lane = laneFor(p, genre);
+  const progBars = (lane?.harmonicRhythm ?? 1) < 1 ? 8 : 4;
+  const main = generateProgression(genre, p.key, { bars: progBars, complexity: p.crew?.complexity ?? 0.5, richness: 0.2 }, rng);
+  const contrast = contrastProgression(genre, p.key, main, rng);
   const chordTrack = trackByRole(p, 'chords');
   const counter = trackByRole(p, 'counter');
-  const patterns = p.patterns.map((pt) => {
+  const mel = trackByRole(p, 'melody');
+  const chordsMap: Record<string, ChordInfo[]> = {};
+  const patterns = p.patterns.map((pt, i) => {
+    const plan = partPlanOf(p, pt, i);
+    let chords = tileProgression(plan.harmony === 'contrast' && pt.part ? contrast : main, plan.bars);
+    if (plan.turnaround && pt.part) chords = withTurnaround(chords, p.key, genre, plan.bars);
+    chordsMap[pt.id] = chords;
     const notes = { ...pt.notes };
-    if (chordTrack && genre.chords) {
+    if (chordTrack && genre.chords && (plan.chords !== 'none' || !pt.part)) {
       const [lo, hi] = rangeOf(chordTrack, [genre.chords.low, genre.chords.high]);
-      notes[chordTrack.id] = chordPart(chords, { rhythm: genre.chords.rhythm, low: Math.max(lo, genre.chords.low), high: Math.min(hi + 4, genre.chords.high), bars }, rng);
+      const rhythm = plan.chords === 'sustain' ? 'sustain' : lane?.chordRhythm ?? genre.chords.rhythm;
+      notes[chordTrack.id] = chordPart(chords, { rhythm, low: Math.max(lo, genre.chords.low), high: Math.min(hi + 4, genre.chords.high), bars: plan.bars, avoid: mel ? pt.notes[mel.id] : undefined }, rng);
     }
-    if (counter && (pt.notes[counter.id]?.length ?? 0) > 0) notes[counter.id] = padPart(chords, 57, 81);
+    if (counter && (pt.notes[counter.id]?.length ?? 0) > 0 && !mel) notes[counter.id] = padPart(chords, 57, 81);
     return { ...pt, notes };
   });
-  const chordsMap: Record<string, ChordInfo[]> = {};
-  for (const pt of p.patterns) chordsMap[pt.id] = chords;
+  void hookPt;
   return { ...p, patterns, chords: chordsMap };
+}
+
+function tileNotes(notes: Note[], fromBars: number, bars: number): Note[] {
+  const out: Note[] = [];
+  for (let o = 0; o < bars * 16; o += fromBars * 16) for (const n of notes) if (o + n.step < bars * 16) out.push({ ...n, step: o + n.step });
+  return out;
+}
+
+/**
+ * Archi builds a whole song around the parts that exist: each part of the
+ * style's form is derived from the hook (drums rewritten for the part,
+ * melody thinned or kept, bass and layers in or out), then the sections are
+ * laid out with their transitions. Parts the project already has are kept.
+ */
+export function songFromLoop(p: Project, genre: GenreProfile, rng: Rng): Project {
+  const form = formFor(genre.id, 'song');
+  const hook = hookPattern(p);
+  const hookBars = Math.max(1, Math.round(hook.length / 16));
+  const hookChords = p.chords[hook.id] ?? p.chords[p.patterns[0].id] ?? [];
+  const byKind = new Map<string, Pattern>();
+  p.patterns.forEach((pt, i) => {
+    const kind = pt.part ?? (i === 0 ? 'hook' : '');
+    if (kind && !byKind.has(kind)) byKind.set(kind, pt);
+  });
+  const patterns = p.patterns.map((pt) => (pt.id === hook.id && !pt.part ? { ...pt, part: 'hook' as PartKind } : pt));
+  const chordsMap: Record<string, ChordInfo[]> = { ...p.chords };
+  const patternOf = new Map<string, string>();
+  const feel = feelFor(p, genre);
+  const refs = drumRefs(p.tracks);
+  const club = form.id === 'club' || form.id === 'clubShort';
+  const role = (r: Track['role']) => p.tracks.filter((t) => t.role === r).map((t) => t.id);
+  for (const part of form.parts) {
+    const existing = part.id === 'verse2' ? undefined : byKind.get(part.kind);
+    if (existing) {
+      patternOf.set(part.id, existing.id);
+      continue;
+    }
+    if (part.kind === 'hook' || part.kind === 'drop') {
+      patternOf.set(part.id, hook.id);
+      continue;
+    }
+    const bars = part.bars;
+    const pt: Pattern = { id: `pat_${rng.int(1e5, 1e9).toString(36)}`, name: part.name, length: bars * 16, notes: {}, part: part.kind, energy: part.energy };
+    for (const t of p.tracks) pt.notes[t.id] = tileNotes(hook.notes[t.id] ?? [], hookBars, bars);
+    let chords = tileProgression(hookChords, bars);
+    if (part.turnaround) chords = withTurnaround(chords, p.key, genre, bars);
+    chordsMap[pt.id] = chords;
+    // drums written for the part
+    const d = part.drums === 'none' ? null : generateDrums(genre, refs, { bars, density: (part.energy - 0.6) * 1.2, rolls: 0.6 + part.energy * 0.6, complexity: p.crew?.complexity ?? 0.5, variant: part.kind === 'verse' ? 'B' : 'A', fill: part.kind !== 'outro', mode: part.drums, extras: part.extras, feel, club, switchUp: part.switchUp, takes: 4 }, rng.fork());
+    for (const t of p.tracks.filter((x) => x.kind === 'drum')) pt.notes[t.id] = d ? d.notes[t.id] ?? [] : [];
+    if (!part.bass) for (const id of role('bass')) pt.notes[id] = [];
+    if (part.melody === 'none') for (const id of role('melody')) pt.notes[id] = [];
+    else if (part.melody === 'thin') for (const id of role('melody')) pt.notes[id] = thinMelody(pt.notes[id], bars);
+    if (!part.counter) for (const id of role('counter')) pt.notes[id] = [];
+    const chordTrack = trackByRole(p, 'chords');
+    if (chordTrack && genre.chords) {
+      const [lo, hi] = rangeOf(chordTrack, [genre.chords.low, genre.chords.high]);
+      pt.notes[chordTrack.id] = part.chords === 'none' ? [] : chordPart(chords, { rhythm: part.chords === 'sustain' ? 'sustain' : genre.chords.rhythm, low: Math.max(lo, genre.chords.low), high: Math.min(hi + 4, genre.chords.high), bars, avoid: pt.notes[role('melody')[0] ?? ''] }, rng);
+    }
+    if (part.kind === 'build') for (const id of role('chops')) pt.notes[id] = [];
+    patterns.push(pt);
+    patternOf.set(part.id, pt.id);
+  }
+  const sections = form.sections.filter((s) => patternOf.has(s.part)).map((s) => {
+    const sec = newSection(s.name, patternOf.get(s.part)!, s.bars);
+    sec.fx = { ...s.fx };
+    return sec;
+  });
+  return { ...p, patterns, chords: chordsMap, sections, crew: p.crew ? { ...p.crew, structure: 'song' } : p.crew };
 }
 
 /** Moves every pitched part to another key. */
@@ -581,11 +678,12 @@ export async function reviseBeat(project: Project, instruction: string, ctx: Age
     p = {
       ...p,
       tracks: old ? p.tracks.map((x) => (x.id === old.id ? { ...chops, mixer: old.mixer } : x)) : [...p.tracks, chops],
-      patterns: p.patterns.map((pt, i) => ({ ...pt, notes: { ...pt.notes, [chops.id]: i < 2 ? flipNotes : pt.notes[chops.id] ?? [] } })),
+      patterns: p.patterns.map((pt) => ({ ...pt, notes: { ...pt.notes, [chops.id]: pt.part === 'build' ? [] : tileNotes(flipNotes, 4, Math.round(pt.length / 16)) } })),
     };
     if (flipChords) {
+      const fc = flipChords;
       const cm: Record<string, ChordInfo[]> = {};
-      for (const pt of p.patterns) cm[pt.id] = flipChords;
+      for (const pt of p.patterns) cm[pt.id] = tileProgression(fc, Math.max(1, Math.round(pt.length / 16)));
       p = { ...p, chords: cm };
       p = redoBass(p, genre, rng, {});
     }
@@ -594,8 +692,7 @@ export async function reviseBeat(project: Project, instruction: string, ctx: Age
   }
 
   if (/structure|arrang|morceau complet|refrain|couplet/.test(t)) {
-    const { A, B } = patternsAB(p);
-    p = { ...p, sections: buildSections(p.tracks, genre, A.id, B.id, true), crew: p.crew ? { ...p.crew, structure: 'song' } : p.crew };
+    p = songFromLoop(p, genre, rng);
     done.push('structure complète');
     log('arranger', 'done', describeSections(p.sections, p.bpm));
   }
