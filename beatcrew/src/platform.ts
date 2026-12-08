@@ -6,6 +6,10 @@ import { Capacitor } from '@capacitor/core';
 interface NativeBridge {
   saveFile(name: string, data: Uint8Array): Promise<string | null>;
   openExternal(url: string): Promise<void>;
+  /** encryption by the operating system (Electron safeStorage) */
+  secretAvailable?(): Promise<boolean>;
+  secretGet?(name: string): Promise<string | null>;
+  secretSet?(name: string, value: string): Promise<boolean>;
   platform: string;
 }
 
@@ -97,4 +101,37 @@ export function pickFile(accept: string, multiple = false): Promise<File[]> {
 export function openExternal(url: string): void {
   if (window.beatcrewNative) void window.beatcrewNative.openExternal(url);
   else window.open(url, '_blank', 'noopener');
+}
+
+let secureOk = false;
+
+/** Asks the desktop shell whether the system can encrypt secrets (a Linux desktop may have no keyring). */
+export async function initSecureStore(): Promise<boolean> {
+  try {
+    secureOk = typeof window !== 'undefined' && !!(await window.beatcrewNative?.secretAvailable?.());
+  } catch {
+    secureOk = false;
+  }
+  return secureOk;
+}
+
+/** True when secrets are kept encrypted by the operating system (desktop app). */
+export function hasSecureStore(): boolean {
+  return secureOk;
+}
+
+export async function secretGet(name: string): Promise<string | null> {
+  try {
+    return (await window.beatcrewNative?.secretGet?.(name)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function secretSet(name: string, value: string): Promise<boolean> {
+  try {
+    return (await window.beatcrewNative?.secretSet?.(name, value)) ?? false;
+  } catch {
+    return false;
+  }
 }

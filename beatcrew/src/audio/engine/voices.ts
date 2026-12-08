@@ -96,6 +96,34 @@ export function playBuffer(ctx: BaseAudioContext, dest: AudioNode, buffer: Audio
   return voice;
 }
 
+/**
+ * A modelled instrument note: the rendered sample (nearest root, shifted by
+ * at most 1.5 semitones), through the patch's filter, envelope and gain.
+ */
+export function playModel(ctx: BaseAudioContext, dest: AudioNode, patch: SynthPatch, n: NotePlay, buffer: AudioBuffer, root: number): Voice {
+  const f = midiToFreq(n.pitch);
+  let input: AudioNode = dest;
+  if (patch.cutoff < 17000) {
+    const filt = ctx.createBiquadFilter();
+    filt.type = patch.filterType;
+    filt.Q.value = patch.reso;
+    filt.frequency.value = Math.min(18000, patch.cutoff * Math.pow(f / 261.6, 0.3) * (0.8 + 0.4 * n.vel));
+    filt.connect(dest);
+    input = filt;
+  }
+  const out = ctx.createGain();
+  out.gain.value = dbToGain(patch.gain);
+  out.connect(input);
+  return playBuffer(ctx, out, buffer, {
+    when: n.when,
+    rate: Math.pow(2, (n.pitch - root) / 12),
+    gain: (0.25 + 0.75 * n.vel) * 0.62,
+    endAt: Math.max(n.when + 0.01, n.end),
+    attack: Math.max(0.0008, patch.attack),
+    release: Math.max(0.02, patch.release),
+  });
+}
+
 interface Osc {
   node: OscillatorNode;
   /** frequency multiplier relative to the note */

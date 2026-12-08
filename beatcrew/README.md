@@ -7,9 +7,13 @@ Android, Windows (et Linux / macOS), même code, même moteur audio.
 
 BeatCrew réunit ce qu'on attend d'un logiciel de beatmaking (séquenceur pas
 à pas, piano roll, pads, sampler, table de mixage, morceau, exports) et une
-**équipe de 11 agents** qui font tout ce que fait un beatmaker :
+**équipe de 12 agents** qui travaillent comme une équipe de production :
 
-- **Maestro** (producteur) : lit ta demande et dirige l'équipe.
+- **Visio** (directrice artistique) : fixe la direction avant la première
+  note (sous-style, palette, couleur, signature, groove, plan du morceau) et
+  rend un verdict d'A&R à la fin.
+- **Maestro** (producteur et chef de projet) : planifie, répartit le
+  travail, fait passer les contrôles qualité et renvoie ce qui ne tient pas.
 - **Kicko** (batteur), **Subby** (bassiste et 808), **Harmo** (harmoniste)
   et **Mélo** (mélodiste) écrivent les parties.
 - **Crate** (digger et sampleur) presse des disques, les découpe et les
@@ -19,8 +23,18 @@ BeatCrew réunit ce qu'on attend d'un logiciel de beatmaking (séquenceur pas
 - **Mixo** (ingé mix) et **Masta** (ingé mastering) mixent et masterisent.
 - **Critik** note les versions.
 
-Comparatif des logiciels du marché (fonctions, prix, parties payantes) :
-[docs/RECHERCHE.md](docs/RECHERCHE.md).
+Les dossiers du projet :
+
+| Dossier | Contenu |
+| --- | --- |
+| [docs/RECHERCHE.md](docs/RECHERCHE.md) | Les logiciels du marché : fonctions, prix, parties payantes |
+| [docs/DIRECTION-ARTISTIQUE.md](docs/DIRECTION-ARTISTIQUE.md) | La bible musicale : règles de cohérence, lanes, groove, son, contrôles qualité, métiers |
+| [docs/EVALUATION.md](docs/EVALUATION.md) | Le moteur musical mesuré avant / après sur 90 morceaux |
+| [docs/MAJOR-ET-BUSINESS.md](docs/MAJOR-ET-BUSINESS.md) | La chaîne de valeur d'une major appliquée aux beats et au produit, modèle économique |
+| [docs/INGENIERIE.md](docs/INGENIERIE.md) | Qualité, performance, sécurité, livraison, modèles entraînés, feuille de route |
+| [docs/JURIDIQUE.md](docs/JURIDIQUE.md) | Licences, AI Act, droit d'auteur, plateformes, magasins d'applications, RGPD |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Le code |
+| [training/README.md](training/README.md) | L'entraînement des agents locaux sur de vrais batteurs |
 
 ## Ce que fait l'app
 
@@ -37,9 +51,12 @@ Comparatif des logiciels du marché (fonctions, prix, parties payantes) :
 | **Réglages** | Clé API Anthropic, modèles et réflexion de Claude, métronome, notes en Do Ré Mi. |
 
 Tous les sons sont **fabriqués par l'app** : batterie synthétisée (18 types
-de sons réglables), synthés (17 presets), basses (808, saturée, sub, reese,
-log drum, contrebasse) et disques samplés. Ce que tu produis est donc
-**libre de droits**.
+de sons réglables, chaque coup avec ses variantes de timbre et de force),
+instruments modélisés (piano à cordes et marteau, piano électrique, cloches,
+boîte à musique, kalimba, marimba, guitare, harpe), synthés, basses (808,
+saturée, sub, reese, log drum, contrebasse) et disques samplés. Aucun
+échantillon tiers : rien à déclarer. Les fichiers exportés indiquent dans
+leurs métadonnées qu'ils ont été faits avec l'assistance d'agents d'IA.
 
 ## Les agents
 
@@ -49,36 +66,53 @@ Deux moteurs, au choix (bouton **Local / Claude** dans l'écran Agents).
 
 Chaque agent connaît les 15 styles : trap, drill, boom bap, lo-fi, R&B,
 afrobeats, amapiano, afro-trap, reggaeton, house, UK garage, drum & bass,
-jersey club, phonk et rage. Pour chaque style, il sait le tempo, le swing,
-les gammes, les grilles d'accords, les grooves de référence, le style de
-basse, les instruments, la structure et la cible de volume.
+jersey club, phonk et rage, et 32 sous-styles (« lanes ») : trap sombre,
+trap mélodique, plugg, drill UK, boom bap jazzy, afro-love, deep house…
 
-- **Sona** fabrique un kit propre au style et à l'ambiance, puis l'accorde
-  sur la tonalité : kick sur la tonique ou la quinte, snare, toms et congas
-  sur des notes de la gamme.
-- **Kicko** part des grooves du style, les varie mesure par mesure et ajoute
-  des rolls de hi-hats (doubles croches, triolets, 1/64, rolls « pitchés »),
-  des ghost notes et des fills. Il garde la meilleure de 8 prises.
-- **Harmo** choisit la tonalité (selon le style et l'ambiance) et une grille
-  écrite pour ce mode (majeur ou mineur, V harmonique en drill). Il ajoute
-  des substitutions sans accord diminué accidentel et enchaîne les voicings
-  au plus près.
-- **Mélo** compose un motif puis le développe : répétition, séquence sur
-  l'accord suivant, réponse, cadence. Il garde le meilleur de 12 brouillons
-  notés par Critik.
-- **Subby** suit les accords et le kick. Il fait glisser la 808, joue sur
-  les octaves, joue les lignes de 808 drill, la walking bass, les basses
-  house, dembow ou afro et le log drum amapiano.
+- **Visio** choisit la lane selon l'ambiance et écrit la fiche que tout le
+  monde suit : palette, couleur, signature, dosage du groove, plan du
+  morceau partie par partie. C'est ce qui rend les parties cohérentes.
+- **Sona** monte la palette, fabrique un kit propre au style et l'accorde sur
+  la tonalité (kick sur la tonique ou la quinte, snare, toms et congas sur
+  des notes de la gamme).
+- **Harmo** écrit la grille du refrain, une grille contrastée pour le pont
+  et l'accord qui ramène au refrain à la fin de chaque partie. Les voicings
+  s'enchaînent au plus près, sans demi-ton serré ni boue dans le grave, et
+  restent sous la mélodie.
+- **Mélo** écrit un motif, le répète et le développe : question sur 4
+  mesures, réponse sur 4. Notes de l'accord sur les temps forts, notes de
+  passage prises dans la gamme de l'accord, ossature allégée dans les
+  couplets, développement dans le pont, contre-chant qui répond dans les
+  silences, dans son propre registre.
+- **Kicko** joue avec le groove appris sur **13,6 heures de vrais
+  batteurs** (Groove MIDI Dataset) : placement, nuances, ghost notes, et pour
+  les styles joués, de vrais grooves et de vrais fills. Un motif de base qui
+  revient, une réponse une mesure sur deux, un changement en fin de phrase,
+  un fill toutes les 8 mesures, des rolls de hi-hats ; chaque partie a son
+  jeu (intro, couplet allégé, pont dépouillé, montée).
+- **Subby** suit les accords et le kick de chaque partie, fait glisser la
+  808 vers le refrain, tient la basse dans les parties qui respirent, joue
+  les lignes de 808 drill, la walking bass, les basses house, dembow ou afro
+  et le log drum amapiano.
 - **Crate** compose et « presse » un vrai faux disque (soul, jazz, gospel,
   orchestral, rêveur, chœurs ou break de batterie), le vieillit au vinyle,
   l'écoute (tempo, tonalité, transitoires), le découpe et le retourne comme
-  sur une MPC : boucle, chops réarrangés ou stabs. Il peut aussi le presser
-  plus grave pour l'accélérer en soul « chipmunk ». Pour un break, il
-  reconnaît les kicks, snares et hats avant de les re-séquencer.
-- **Mixo** écoute chaque piste seule (rendu hors ligne et mesure en LUFS),
-  puis règle les faders, l'EQ, le panoramique, les envois et le sidechain.
-- **Masta** écoute le mix et pousse le limiteur jusqu'à la cible du style
-  (environ -8 LUFS en trap, -13 en lo-fi), crête vraie sous -1 dBTP.
+  sur une MPC : boucle, chops réarrangés ou stabs.
+- **Archi** construit le morceau : intro, refrains, couplets, pont, outro
+  (ou montée, drop, break en club), avec des transitions (coupure avant le
+  refrain, cymbale inversée, impact, montée, filtre, fondu de sortie).
+- **Maestro** fait passer un contrôle qualité à chaque partie : une
+  mélodie qui frotte avec les accords est réécrite.
+- **Mixo** écoute chaque piste seule et règle faders, EQ, panoramique,
+  envois et sidechain ; **Masta** pousse le limiteur jusqu'à la loudness du
+  style, mesurée sur le refrain.
+- **Critik** écoute le morceau final et note l'harmonie, la basse,
+  l'arrangement et le groove ; **Visio** rend son verdict.
+
+Mesuré sur 90 morceaux, par rapport à la version précédente : les mesures
+copiées à l'identique passent de 68 % à 7 %, les notes de mélodie qui
+frottent de 1,9 à 0,03 toutes les 8 mesures, et chaque morceau a 5 à 6
+parties au lieu de 2 ([docs/EVALUATION.md](docs/EVALUATION.md)).
 
 Dans la discussion, l'équipe locale comprend des demandes en français :
 « plus de rolls », « refais la basse avec plus de glissés », « plus

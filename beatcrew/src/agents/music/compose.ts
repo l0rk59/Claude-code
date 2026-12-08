@@ -12,7 +12,7 @@ import { newPattern, newSection } from '../../core/project';
 import type { GenreProfile } from '../genres';
 import type { AgentId, AgentEventKind } from '../types';
 import type { Direction, PartPlan } from './direction';
-import { chordPart, contrastProgression, generateProgression, padPart, tileProgression, withTurnaround } from './harmony';
+import { chordPart, chordRhythmFor, contrastProgression, generateProgression, padPart, tileProgression, withTurnaround } from './harmony';
 import { generateDrums, type DrumTrackRef } from './drums';
 import { generateBass } from './bass';
 import { counterRange, fitMelody, generateCounter, generateMelody, thinMelody, type MelodyResult } from './melody';
@@ -192,7 +192,7 @@ export function composeSong(input: ComposeInput): ComposeResult {
       const ch = tracks.chords;
       const low = Math.max(ch.range[0], genre.chords?.low ?? 52);
       const high = Math.min(ch.range[1] + 4, genre.chords?.high ?? 76);
-      notes[ch.track.id] = chordPart(chords, { rhythm: part.chords === 'sustain' ? 'sustain' : dir.chordRhythm, low, high, bars, avoid: melodyNotes }, prng);
+      notes[ch.track.id] = chordPart(chords, { rhythm: part.chords === 'sustain' ? 'sustain' : chordRhythmFor(ch.track.synth?.preset, dir.chordRhythm), low, high, bars, avoid: melodyNotes }, prng);
     }
 
     // the sample keeps playing (except in build-ups)
@@ -209,7 +209,7 @@ export function composeSong(input: ComposeInput): ComposeResult {
       notes[mel.track.id] = part.melody === 'thin' ? thinMelody(again.notes, bars) : again.notes;
       if (tracks.chords && part.chords !== 'none') {
         const ch = tracks.chords;
-        notes[ch.track.id] = chordPart(chords, { rhythm: part.chords === 'sustain' ? 'sustain' : dir.chordRhythm, low: Math.max(ch.range[0], genre.chords?.low ?? 52), high: Math.min(ch.range[1] + 4, genre.chords?.high ?? 76), bars, avoid: notes[mel.track.id] }, prng);
+        notes[ch.track.id] = chordPart(chords, { rhythm: part.chords === 'sustain' ? 'sustain' : chordRhythmFor(ch.track.synth?.preset, dir.chordRhythm), low: Math.max(ch.range[0], genre.chords?.low ?? 52), high: Math.min(ch.range[1] + 4, genre.chords?.high ?? 76), bars, avoid: notes[mel.track.id] }, prng);
       }
       const after = reviewNotes(allTracks, chords, pattern);
       gates.push(`${part.name} : ${review.clashes} frottements → mélodie réécrite, ${after.clashes} restant${after.clashes > 1 ? 's' : ''}`);

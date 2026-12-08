@@ -108,22 +108,25 @@ export function TrackEditor({ track }: { track: Track }) {
         )}
 
         {track.kind === 'synth' && track.synth && (
-          <Section title="Synthé">
+          <Section title={track.synth.model ? 'Instrument modélisé' : 'Synthé'}>
             <select value={track.synth.preset} onChange={(e) => edit(id, 'preset', (t) => { t.synth = synthPreset(e.target.value); })} aria-label="Preset">
-              {Object.entries(SYNTH_PRESETS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+              {Object.entries(SYNTH_PRESETS).map(([k, v]) => <option key={k} value={k}>{v.label}{v.patch.model ? ' (modélisé)' : ''}</option>)}
             </select>
+            {track.synth.model && <p className="muted small">Chaque note est calculée à partir de la physique de l’instrument (cordes, marteau, lames…), en deux nuances. Le filtre, l’attaque, la relâche et le volume restent réglables.</p>}
             <Slider label="Filtre" value={Math.log2(track.synth.cutoff)} min={Math.log2(60)} max={Math.log2(18000)} fmt={(v) => `${Math.round(2 ** v)} Hz`} onChange={(v) => edit(id, 'cut', (t) => { t.synth!.cutoff = Math.round(2 ** v); })} />
             <Slider label="Résonance" value={track.synth.reso} min={0.1} max={12} step={0.1} onChange={(v) => edit(id, 'reso', (t) => { t.synth!.reso = v; })} />
             <Slider label="Attaque" value={track.synth.attack} min={0} max={2} onChange={(v) => edit(id, 'att', (t) => { t.synth!.attack = v; })} />
-            <Slider label="Décroissance" value={track.synth.decay} min={0.02} max={4} onChange={(v) => edit(id, 'dec', (t) => { t.synth!.decay = v; })} />
-            <Slider label="Maintien" value={track.synth.sustain} min={0} max={1} fmt={pct} onChange={(v) => edit(id, 'sus', (t) => { t.synth!.sustain = v; })} />
+            {!track.synth.model && <Slider label="Décroissance" value={track.synth.decay} min={0.02} max={4} onChange={(v) => edit(id, 'dec', (t) => { t.synth!.decay = v; })} />}
+            {!track.synth.model && <Slider label="Maintien" value={track.synth.sustain} min={0} max={1} fmt={pct} onChange={(v) => edit(id, 'sus', (t) => { t.synth!.sustain = v; })} />}
             <Slider label="Relâche" value={track.synth.release} min={0.01} max={4} onChange={(v) => edit(id, 'rel', (t) => { t.synth!.release = v; })} />
-            <Slider label="Voix (unisson)" value={track.synth.unison} min={1} max={7} step={1} onChange={(v) => edit(id, 'uni', (t) => { t.synth!.unison = v; })} />
+            {!track.synth.model && <Slider label="Voix (unisson)" value={track.synth.unison} min={1} max={7} step={1} onChange={(v) => edit(id, 'uni', (t) => { t.synth!.unison = v; })} />}
             <Slider label="Volume" value={track.synth.gain} min={-30} max={6} step={0.5} fmt={(v) => `${v} dB`} onChange={(v) => edit(id, 'sgain', (t) => { t.synth!.gain = v; })} />
-            <div className="row">
-              <button className={`chip ${track.synth.mono ? 'on' : ''}`} onClick={() => edit(id, 'mono', (t) => { t.synth!.mono = !t.synth!.mono; })}>Mono</button>
-              {track.synth.mono && <Slider label="Glide" value={track.synth.glide} min={0} max={0.5} onChange={(v) => edit(id, 'glide', (t) => { t.synth!.glide = v; })} />}
-            </div>
+            {!track.synth.model && (
+              <div className="row">
+                <button className={`chip ${track.synth.mono ? 'on' : ''}`} onClick={() => edit(id, 'mono', (t) => { t.synth!.mono = !t.synth!.mono; })}>Mono</button>
+                {track.synth.mono && <Slider label="Glide" value={track.synth.glide} min={0} max={0.5} onChange={(v) => edit(id, 'glide', (t) => { t.synth!.glide = v; })} />}
+              </div>
+            )}
           </Section>
         )}
 

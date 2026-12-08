@@ -5,7 +5,7 @@ import type { AudioData, Project, SampleMeta } from '../core/types';
 import { normalizeProject } from '../core/project';
 import { keyShort } from '../core/theory';
 import type { PlayMode } from '../core/timeline';
-import { decodeWav, encodeWav } from '../audio/dsp/wav';
+import { decodeWav, encodeWav, type WavInfo } from '../audio/dsp/wav';
 import { projectToMidi } from '../audio/midi';
 import { renderProject, renderStems } from '../audio/engine/render';
 import { samples } from '../audio/samples';
@@ -20,16 +20,30 @@ export function baseName(p: Project): string {
   return safeName(`${p.name} - ${Math.round(p.bpm)}bpm - ${keyShort(p.key)}`);
 }
 
+/**
+ * What every exported file says about itself: its title, and that it was
+ * made with AI agents (machine-readable marking of generated content).
+ */
+export function wavInfo(p: Project, part?: string): WavInfo {
+  return {
+    title: part ? `${p.name} — ${part}` : p.name,
+    genre: p.genre,
+    software: 'BeatCrew',
+    comment: 'Créé avec BeatCrew : composition générée avec l’assistance d’agents d’IA (AI-generated content), puis éditable par l’utilisateur.',
+    date: new Date(p.updatedAt || Date.now()).toISOString().slice(0, 10),
+  };
+}
+
 export async function exportWav(p: Project, mode: PlayMode, patternId?: string, bits: 16 | 24 = 24): Promise<string | null> {
   const audio = await renderProject(p, { mode, patternId, loops: mode === 'pattern' ? 2 : 1, sampleRate: 44100, tail: 2 });
-  return saveFile(`${baseName(p)}${mode === 'pattern' ? ' (boucle)' : ''}.wav`, encodeWav(audio, bits), 'audio/wav');
+  return saveFile(`${baseName(p)}${mode === 'pattern' ? ' (boucle)' : ''}.wav`, encodeWav(audio, bits, wavInfo(p)), 'audio/wav');
 }
 
 export async function exportStems(p: Project, mode: PlayMode, patternId: string | undefined, onProgress?: (done: number, total: number) => void): Promise<string | null> {
   const stems = await renderStems(p, { mode, patternId, loops: mode === 'pattern' ? 2 : 1, sampleRate: 44100, tail: 2 }, onProgress);
   const files: Record<string, Uint8Array> = {};
   stems.forEach((s, i) => {
-    files[`${String(i + 1).padStart(2, '0')} ${safeName(s.track.name)}.wav`] = encodeWav(s.audio, 24);
+    files[`${String(i + 1).padStart(2, '0')} ${safeName(s.track.name)}.wav`] = encodeWav(s.audio, 24, wavInfo(p, s.track.name));
   });
   const zip = zipSync(files, { level: 0 });
   return saveFile(`${baseName(p)} (stems).zip`, zip, 'application/zip');

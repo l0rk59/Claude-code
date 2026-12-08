@@ -8,13 +8,23 @@ export type ClaudeRole = 'producer' | 'drummer' | 'bassist' | 'harmonist' | 'mel
 
 export const REFERENCE = `# How BeatCrew projects work
 
-- Time is counted in sixteenth steps: 16 steps = one 4/4 bar, 4 steps = one beat. A pattern is a loop, usually 64 steps (4 bars). The first pattern "Refrain (A)" is the hook, the second "Couplet (B)" is the verse.
+- Time is counted in sixteenth steps: 16 steps = one 4/4 bar, 4 steps = one beat. Each pattern is one part of the song and says which (part: intro, hook, verse, bridge, outro, build, drop, break, or loop): hooks and drops are 8 bars (128 steps), verses 16 bars, intros, bridges and outros 4 or 8 bars. Sections play these patterns in order; a 16-bar section plays an 8-bar pattern twice.
+- The project carries its art direction (get_project: art_direction: lane, colour, signature, palette, plan) and the last listening scores (last_review). Keep to the direction unless the user asks to change it.
 - Notes: { step, len (in steps), pitch, vel 0..1, slide }. Pitches are note names ("C4" = MIDI 60) or MIDI numbers. Registers: 808 / bass E1..G2 (MIDI 28-43), chords C3..C5, melodies C4..C6, bells higher.
 - Drum tracks play one synthesized sound: pitch 60 is the sound itself (other pitches tune it, used for pitched hi-hat rolls). Rolls are fractional steps (two 1/32 hits = steps 6 and 6.5; a triplet roll = 6, 6.667, 7.333).
 - Sampler tracks in "slices" mode: pitch 60 + i plays chop i. Chromatic samplers play the sample at its root note.
 - Bass / 808 tracks are monophonic: a note with slide=true glides from the previous note, which must end exactly where it starts.
 - Swing: 50 straight, 56-62 boom bap / lo-fi, 66 triplet feel.
-- Sections play patterns in order (song mode); muted track ids are silent in that section; transitions: filter_sweep, riser, impact, drop_last_beat.
+- Sections play patterns in order (song mode); muted track ids are silent in that section; transitions: filter_sweep, riser, impact, drop_last_beat, swell (reverse cymbal into the section), fade_out.
+
+# What makes the parts agree (the crew's rules)
+- One progression for everyone, part by part (p.chords per pattern): the hook carries the main progression, the bridge another colour of the key ending on the chord that leads back, and parts that lead into a hook end on a turnaround (V in functional styles, VII in trap / drill).
+- Melody: chord tones on strong beats (beats 1-4 and long notes); passing notes from the scale of the chord sounding; a motif that comes back (question in bars 1-4, answer in 5-8); the verse keeps only the bones of the hook melody; one peak per phrase.
+- Counter-melody: in the gaps of the melody, long notes on thirds and sevenths, at least a fifth away in register.
+- Chords stay under the melody, avoid seconds below C4 and semitone clusters; pads, strings and choirs hold their chords (never strummed).
+- Bass: lands with the kick in 808 and dembow styles, chord tones on the beats, holds in bridges, slides into the next hook.
+- Drums: a core bar (or two) that repeats, one small answer every other bar, a change at the end of 4-bar phrases, a fill every 8 bars. Between 20 % and 60 % of kick/snare bars should differ from two bars before: less is a machine, more has no identity.
+- The hook is the densest part; verses leave room for a voice.
 - Mixer: volume in dB (0 = unity), pan -1..1, reverb / delay sends 0..1, sidechain 0..1 ducks the track on every kick.
 - The project's chord progression (set_chord_progression) is what bass and melody tools follow.
 

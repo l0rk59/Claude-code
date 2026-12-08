@@ -68,9 +68,14 @@ export function projectSummary(p: Project, ctx?: AgentContext): unknown {
       sound: soundOf(t),
       mixer: { volume_db: t.mixer.volume, pan: t.mixer.pan, reverb: t.mixer.reverb, delay: t.mixer.delay, mute: t.mixer.mute, solo: t.mixer.solo, sidechain: t.mixer.sidechain },
     })),
+    art_direction: p.crew?.vision ? { lane: p.crew.vision.lane, color: p.crew.vision.color, signature: p.crew.vision.signature, palette: p.crew.vision.palette, plan: p.crew.vision.plan } : undefined,
+    last_review: p.crew?.review,
+    swing_unit: p.swingUnit === 2 ? 'eighths' : 'sixteenths',
     patterns: p.patterns.map((pt) => ({
       id: pt.id,
       name: pt.name,
+      part: pt.part,
+      energy: pt.energy,
       length_steps: pt.length,
       notes_per_track: Object.fromEntries(Object.entries(pt.notes).filter(([, n]) => n.length).map(([id, n]) => [id, n.length])),
       chords: (p.chords[pt.id] ?? []).map((c) => `${c.name} (bar ${c.bar + 1}, ${c.bars} bar${c.bars > 1 ? 's' : ''})`),
@@ -477,15 +482,17 @@ const setArrangement = {
       riser: z.boolean().optional(),
       impact: z.boolean().optional(),
       drop_last_beat: z.boolean().optional(),
+      swell: z.boolean().optional().describe('reversed cymbal swelling into the first beat of the section'),
+      fade_out: z.boolean().optional().describe('the whole mix fades out over the section (outro)'),
     })).min(1).max(40),
   }),
   label: (i: { sections: Array<{ name: string }> }) => `Arrange : ${i.sections.map((s) => s.name).join(' → ')}`,
-  run: (ws: Workspace, i: { sections: Array<{ name: string; pattern_id: string; bars: number; muted_track_ids?: string[]; filter_sweep?: boolean; riser?: boolean; impact?: boolean; drop_last_beat?: boolean }> }) => {
+  run: (ws: Workspace, i: { sections: Array<{ name: string; pattern_id: string; bars: number; muted_track_ids?: string[]; filter_sweep?: boolean; riser?: boolean; impact?: boolean; drop_last_beat?: boolean; swell?: boolean; fade_out?: boolean }> }) => {
     const p = ws.project;
     const sections: Section[] = i.sections.map((s) => {
       needPattern(p, s.pattern_id);
       const sec = newSection(s.name, s.pattern_id, s.bars, (s.muted_track_ids ?? []).filter((id) => !!findTrack(p, id)));
-      sec.fx = { filterSweep: s.filter_sweep, riser: s.riser, impact: s.impact, dropLastBeat: s.drop_last_beat };
+      sec.fx = { filterSweep: s.filter_sweep, riser: s.riser, impact: s.impact, dropLastBeat: s.drop_last_beat, swell: s.swell, fadeOut: s.fade_out };
       return sec;
     });
     update(ws, { ...p, sections });

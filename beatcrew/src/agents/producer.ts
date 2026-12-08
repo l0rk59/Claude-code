@@ -10,7 +10,7 @@ import { makeSamplerTrack, newSection } from '../core/project';
 import { NOTE_NAMES, chordName, keyLabel, mod, transposeInterval } from '../core/theory';
 import { GENRES, genreById, type GenreProfile } from './genres';
 import { buildKit, makeBass, makeInstrument, tuneKit } from './music/sounds';
-import { chordPart, chooseKey, contrastProgression, generateProgression, padPart, tileProgression, withTurnaround } from './music/harmony';
+import { chordPart, chordRhythmFor, chooseKey, contrastProgression, generateProgression, padPart, tileProgression, withTurnaround } from './music/harmony';
 import { generateDrums } from './music/drums';
 import { generateBass } from './music/bass';
 import { counterRange, fitMelody, generateCounter, generateMelody, thinMelody } from './music/melody';
@@ -453,7 +453,7 @@ export function redoHarmony(p: Project, genre: GenreProfile, rng: Rng): Project 
     const notes = { ...pt.notes };
     if (chordTrack && genre.chords && (plan.chords !== 'none' || !pt.part)) {
       const [lo, hi] = rangeOf(chordTrack, [genre.chords.low, genre.chords.high]);
-      const rhythm = plan.chords === 'sustain' ? 'sustain' : lane?.chordRhythm ?? genre.chords.rhythm;
+      const rhythm = plan.chords === 'sustain' ? 'sustain' : chordRhythmFor(chordTrack.synth?.preset, lane?.chordRhythm ?? genre.chords.rhythm);
       notes[chordTrack.id] = chordPart(chords, { rhythm, low: Math.max(lo, genre.chords.low), high: Math.min(hi + 4, genre.chords.high), bars: plan.bars, avoid: mel ? pt.notes[mel.id] : undefined }, rng);
     }
     if (counter && (pt.notes[counter.id]?.length ?? 0) > 0 && !mel) notes[counter.id] = padPart(chords, 57, 81);
@@ -518,7 +518,7 @@ export function songFromLoop(p: Project, genre: GenreProfile, rng: Rng): Project
     const chordTrack = trackByRole(p, 'chords');
     if (chordTrack && genre.chords) {
       const [lo, hi] = rangeOf(chordTrack, [genre.chords.low, genre.chords.high]);
-      pt.notes[chordTrack.id] = part.chords === 'none' ? [] : chordPart(chords, { rhythm: part.chords === 'sustain' ? 'sustain' : genre.chords.rhythm, low: Math.max(lo, genre.chords.low), high: Math.min(hi + 4, genre.chords.high), bars, avoid: pt.notes[role('melody')[0] ?? ''] }, rng);
+      pt.notes[chordTrack.id] = part.chords === 'none' ? [] : chordPart(chords, { rhythm: part.chords === 'sustain' ? 'sustain' : chordRhythmFor(chordTrack.synth?.preset, genre.chords.rhythm), low: Math.max(lo, genre.chords.low), high: Math.min(hi + 4, genre.chords.high), bars, avoid: pt.notes[role('melody')[0] ?? ''] }, rng);
     }
     if (part.kind === 'build') for (const id of role('chops')) pt.notes[id] = [];
     patterns.push(pt);

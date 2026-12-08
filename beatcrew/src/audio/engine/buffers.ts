@@ -1,6 +1,47 @@
-import type { AudioData, DrumSound } from '../../core/types';
+import type { AudioData, DrumSound, InstrumentModel, Project } from '../../core/types';
 import { drumKey, renderDrum } from '../dsp/drums';
+import { MODEL_SR, modelLayer, modelRoot, renderModelNote } from '../dsp/instruments';
 import { samples } from '../samples';
+
+/** Notes of the modelled instruments, rendered once and shared by every context. */
+const modelData = new Map<string, Float32Array>();
+
+function modelKey(model: InstrumentModel, root: number, layer: number): string {
+  return `${model}|${root}|${layer}`;
+}
+
+export function modelSamples(model: InstrumentModel, root: number, layer: 0 | 1): Float32Array {
+  const key = modelKey(model, root, layer);
+  let d = modelData.get(key);
+  if (!d) {
+    d = renderModelNote(model, root, layer, MODEL_SR);
+    modelData.set(key, d);
+    if (modelData.size > 500) modelData.delete(modelData.keys().next().value!);
+  }
+  return d;
+}
+
+/** Renders ahead every note the project's modelled instruments will need. Returns how many were rendered. */
+export function warmInstruments(project: Project): number {
+  let n = 0;
+  for (const t of project.tracks) {
+    const model = t.kind === 'synth' ? t.synth?.model : undefined;
+    if (!model) continue;
+    const seen = new Set<string>();
+    for (const pt of project.patterns) {
+      for (const note of pt.notes[t.id] ?? []) {
+        const root = modelRoot(note.pitch);
+        const layer = modelLayer(note.vel);
+        const key = modelKey(model, root, layer);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (!modelData.has(key)) n++;
+        modelSamples(model, root, layer);
+      }
+    }
+  }
+  return n;
+}
 
 export function toAudioBuffer(ctx: BaseAudioContext, data: AudioData): AudioBuffer {
   const chans = Math.max(1, data.channels.length);
@@ -50,6 +91,19 @@ export class BufferCache {
         const first = this.drums.keys().next().value;
         if (first !== undefined) this.drums.delete(first);
       }
+    }
+    return b;
+  }
+
+  /** One rendered note of a modelled instrument (at MODEL_SR: the context resamples it). */
+  model(model: InstrumentModel, root: number, layer: 0 | 1): AudioBuffer {
+    const key = `model|${modelKey(model, root, layer)}`;
+    let b = this.drums.get(key);
+    if (!b) {
+      const data = modelSamples(model, root, layer);
+      b = this.ctx.createBuffer(1, data.length, MODEL_SR);
+      b.getChannelData(0).set(data);
+      this.drums.set(key, b);
     }
     return b;
   }

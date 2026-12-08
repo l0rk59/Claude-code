@@ -221,9 +221,7 @@ export const SYNTH_PRESETS: Record<string, SynthPresetInfo> = {
     tags: ['chords', 'melody', 'dark', 'soft'],
     range: [45, 84],
     patch: {
-      wave1: 'triangle', wave2: 'sine', oct2: 1, mix2: 0.25, fm: 1.1, fmRatio: 2, fmDecay: 0.25,
-      cutoff: 5200, envAmt: 1.2, fDecay: 0.5, fSustain: 0.25,
-      attack: 0.002, decay: 1.6, sustain: 0.12, release: 0.45, gain: -5,
+      model: 'piano', wave1: 'triangle', cutoff: 18000, attack: 0.001, decay: 3, sustain: 1, release: 0.35, gain: -3,
     },
   },
   epiano: {
@@ -231,8 +229,7 @@ export const SYNTH_PRESETS: Record<string, SynthPresetInfo> = {
     tags: ['chords', 'soul', 'lofi', 'rnb', 'jazz'],
     range: [45, 84],
     patch: {
-      wave1: 'sine', fm: 2.2, fmRatio: 1, fmDecay: 0.7, cutoff: 6000,
-      attack: 0.003, decay: 2.4, sustain: 0.28, release: 0.55, gain: -4,
+      model: 'epiano', wave1: 'sine', cutoff: 18000, attack: 0.001, decay: 3, sustain: 1, release: 0.45, gain: -3,
     },
   },
   bells: {
@@ -240,8 +237,7 @@ export const SYNTH_PRESETS: Record<string, SynthPresetInfo> = {
     tags: ['melody', 'trap', 'dark', 'bright'],
     range: [64, 96],
     patch: {
-      wave1: 'sine', fm: 3.2, fmRatio: 3.5, fmDecay: 0.9, cutoff: 12000,
-      attack: 0.002, decay: 1.8, sustain: 0, release: 0.9, gain: -9,
+      model: 'bell', wave1: 'sine', cutoff: 18000, attack: 0.001, decay: 3, sustain: 1, release: 1.2, gain: -7,
     },
   },
   musicbox: {
@@ -249,8 +245,7 @@ export const SYNTH_PRESETS: Record<string, SynthPresetInfo> = {
     tags: ['melody', 'plugg', 'cute'],
     range: [69, 100],
     patch: {
-      wave1: 'sine', fm: 0.9, fmRatio: 7, fmDecay: 0.18, cutoff: 12000,
-      attack: 0.001, decay: 1.1, sustain: 0, release: 0.5, gain: -8,
+      model: 'musicbox', wave1: 'sine', cutoff: 18000, attack: 0.001, decay: 2, sustain: 1, release: 0.8, gain: -6,
     },
   },
   pluck: {
@@ -263,12 +258,11 @@ export const SYNTH_PRESETS: Record<string, SynthPresetInfo> = {
     },
   },
   guitar: {
-    label: 'Guitare pluck',
+    label: 'Guitare',
     tags: ['melody', 'chords', 'afro', 'highlife'],
     range: [48, 84],
     patch: {
-      wave1: 'sawtooth', wave2: 'square', mix2: 0.4, oct2: 0, detune2: 4, cutoff: 900, reso: 1.4,
-      envAmt: 3.2, fDecay: 0.11, fSustain: 0.05, attack: 0.001, decay: 0.7, sustain: 0, release: 0.18, gain: -7,
+      model: 'guitar', wave1: 'sawtooth', cutoff: 18000, attack: 0.001, decay: 3, sustain: 1, release: 0.25, gain: -4,
     },
   },
   marimba: {
@@ -276,8 +270,7 @@ export const SYNTH_PRESETS: Record<string, SynthPresetInfo> = {
     tags: ['melody', 'afro', 'amapiano', 'bright'],
     range: [57, 93],
     patch: {
-      wave1: 'sine', fm: 1.5, fmRatio: 4, fmDecay: 0.07, cutoff: 9000,
-      attack: 0.001, decay: 0.42, sustain: 0, release: 0.3, gain: -5,
+      model: 'marimba', wave1: 'sine', cutoff: 18000, attack: 0.001, decay: 2, sustain: 1, release: 0.4, gain: -4,
     },
   },
   kalimba: {
@@ -285,8 +278,15 @@ export const SYNTH_PRESETS: Record<string, SynthPresetInfo> = {
     tags: ['melody', 'afro', 'lofi', 'chill'],
     range: [60, 96],
     patch: {
-      wave1: 'sine', fm: 1.1, fmRatio: 5.4, fmDecay: 0.05, cutoff: 9000,
-      attack: 0.001, decay: 0.75, sustain: 0, release: 0.4, gain: -6,
+      model: 'kalimba', wave1: 'sine', cutoff: 18000, attack: 0.001, decay: 2, sustain: 1, release: 0.5, gain: -5,
+    },
+  },
+  harp: {
+    label: 'Harpe',
+    tags: ['melody', 'dreamy', 'cinematic', 'soft'],
+    range: [48, 91],
+    patch: {
+      model: 'harp', wave1: 'sine', cutoff: 18000, attack: 0.001, decay: 4, sustain: 1, release: 0.9, gain: -5,
     },
   },
   pad: {

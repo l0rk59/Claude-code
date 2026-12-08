@@ -209,6 +209,14 @@ const COMP_PATTERNS: Array<Array<[number, number, number]>> = [
   [[0, 16, 0.72]],
 ];
 
+/** Instruments that hold notes: they play sustained chords, never strums or stabs. */
+const SUSTAINED = new Set(['pad', 'strings', 'choir']);
+
+/** The chord rhythm an instrument can actually play (a pad is not strummed). */
+export function chordRhythmFor(preset: string | undefined, rhythm: ChordRhythm): ChordRhythm {
+  return preset && SUSTAINED.has(preset) && rhythm !== 'sustain' ? 'sustain' : rhythm;
+}
+
 export interface ChordPartParams {
   rhythm: ChordRhythm;
   low: number;

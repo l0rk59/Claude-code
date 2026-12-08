@@ -4,7 +4,7 @@
 import type { AudioData, Project, Track } from '../../core/types';
 import { stepSeconds } from '../../core/project';
 import { collectEvents, playLength, type PlayMode } from '../../core/timeline';
-import { BufferCache, fromAudioBuffer } from './buffers';
+import { BufferCache, fromAudioBuffer, warmInstruments } from './buffers';
 import { MixGraph } from './graph';
 import { Scheduler } from './scheduler';
 
@@ -42,6 +42,8 @@ export async function renderProject(project: Project, opts: RenderOptions): Prom
   const ctx = new OfflineAudioContext({ numberOfChannels: 2, length, sampleRate: sr });
   const graph = new MixGraph(ctx);
   graph.sync(project, { immediate: true, audible: opts.tracks, neutralMaster: opts.neutralMaster, onlyAudible: true });
+  // modelled instruments: every note rendered before the clock starts
+  warmInstruments(project);
   const scheduler = new Scheduler(ctx, graph, new BufferCache(ctx));
   const start = 0.005;
   const toTime = (s: number) => start + (s - from) * stepSec;

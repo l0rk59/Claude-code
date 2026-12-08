@@ -14,6 +14,8 @@ import { useStore } from './store';
 import { db } from './db';
 import { unpackProject } from './files';
 import { DEMO } from '../platform';
+import { loadSecretKey } from './settings';
+import { initSecureStore } from '../platform';
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 const savedSampleVersions = new Map<string, number>();
@@ -67,6 +69,10 @@ export async function boot(): Promise<void> {
     scheduleSave();
   });
   engine.metronome = useStore.getState().settings.metronome;
+  await initSecureStore();
+  const stored = await loadSecretKey();
+  if (stored) useStore.getState().setSettings({ apiKey: stored });
+  else if (useStore.getState().settings.apiKey) useStore.getState().setSettings({}); // moves a clear-text key into the secure store
   const last = useStore.getState().settings.lastProjectId;
   if (db.available() && last) {
     try {

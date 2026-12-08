@@ -20,3 +20,4 @@ docs/screenshots/*
 !docs/screenshots/mobile-1-agents.png
 !docs/screenshots/mobile-3-sequenceur.png
 dist-demo/
+eval-*.json

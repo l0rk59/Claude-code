@@ -10,7 +10,8 @@ import { drumVariant, hitVariant } from '../dsp/drums';
 import { dbToGain } from '../../core/theory';
 import type { BufferCache } from './buffers';
 import type { MixGraph } from './graph';
-import { playBass, playBuffer, playSynth, type Voice } from './voices';
+import { playBass, playBuffer, playModel, playSynth, type Voice } from './voices';
+import { modelLayer, modelRoot } from '../dsp/instruments';
 
 export class Scheduler {
   private mono = new Map<string, Voice>();
@@ -116,6 +117,11 @@ export class Scheduler {
     }
 
     const chain = e.chain?.map((c) => ({ when: Math.max(when, toTime(c.step)), end: toTime(c.end), pitch: c.pitch, vel: c.vel }));
+    if (track.kind === 'synth' && track.synth?.model) {
+      const root = modelRoot(e.pitch);
+      const buf = this.cache.model(track.synth.model, root, modelLayer(e.vel));
+      return playModel(this.ctx, dest, track.synth, { when, end, pitch: e.pitch, vel: e.vel }, buf, root);
+    }
     if (track.kind === 'synth' && track.synth) {
       if (track.synth.mono) this.mono.get(track.id)?.choke(when);
       voice = playSynth(this.ctx, dest, track.synth, { when, end, pitch: e.pitch, vel: e.vel, chain }, this.cache.noise());

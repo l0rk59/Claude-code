@@ -1,5 +1,5 @@
 // BeatCrew desktop (Windows, Linux, macOS): the web app in an Electron window.
-const { app, BrowserWindow, ipcMain, dialog, shell, session } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, session, safeStorage } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 
@@ -54,6 +54,36 @@ app.whenReady().then(() => {
     if (r.canceled || !r.filePath) return null;
     await fs.writeFile(r.filePath, Buffer.from(data));
     return `enregistré : ${r.filePath}`;
+  });
+
+  // secrets (the Claude API key) are encrypted by the operating system (DPAPI on Windows,
+  // Keychain on macOS, libsecret on Linux) and never written in clear
+  const secretsFile = () => path.join(app.getPath('userData'), 'secrets.json');
+  const readSecrets = async () => {
+    try {
+      return JSON.parse(await fs.readFile(secretsFile(), 'utf8'));
+    } catch {
+      return {};
+    }
+  };
+  ipcMain.handle('secret-available', () => safeStorage.isEncryptionAvailable());
+  ipcMain.handle('secret-get', async (_e, name) => {
+    if (typeof name !== 'string' || !safeStorage.isEncryptionAvailable()) return null;
+    const all = await readSecrets();
+    if (typeof all[name] !== 'string') return null;
+    try {
+      return safeStorage.decryptString(Buffer.from(all[name], 'base64'));
+    } catch {
+      return null;
+    }
+  });
+  ipcMain.handle('secret-set', async (_e, name, value) => {
+    if (typeof name !== 'string' || typeof value !== 'string' || !safeStorage.isEncryptionAvailable()) return false;
+    const all = await readSecrets();
+    if (value) all[name] = safeStorage.encryptString(value).toString('base64');
+    else delete all[name];
+    await fs.writeFile(secretsFile(), JSON.stringify(all), { mode: 0o600 });
+    return true;
   });
 
   ipcMain.handle('open-external', (_e, url) => {

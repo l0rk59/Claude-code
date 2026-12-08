@@ -5,6 +5,7 @@ import { describeApiError } from '../../agents/claude/crew';
 import { useStore } from '../../state/store';
 import { openExternal, platform } from '../../platform';
 import { Icon } from '../Icon';
+import { grooveSummary } from '../../agents/music/groove';
 
 const EFFORTS: Array<{ id: Effort; label: string }> = [
   { id: 'low', label: 'Rapide' },
@@ -105,6 +106,14 @@ export function SettingsView() {
             BeatCrew 1.0 · {platform.name()} · moteur audio Web Audio, sons de batterie et disques samplés générés par l’app (libres de droits). Projets enregistrés automatiquement sur l’appareil.
           </p>
           <p className="small muted">Raccourcis : espace = lecture, Ctrl+Z / Ctrl+Y = annuler / rétablir, touches 1-4, A-R, Q-F, W-V = pads.</p>
+          <div className="sep" />
+          <h3>Crédits et licences</h3>
+          <p className="small muted">
+            Groove des batteurs : les modèles de placement, de nuances, de grooves et de fills de Kicko sont appris sur le Groove MIDI Dataset (Magenta, Google LLC), sous licence Creative Commons Attribution 4.0 — J. Gillick, A. Roberts, J. Engel, M. Gorman, P. Bamman, « Learning to Groove with Inverse Sequence Transformations », ICML 2019 ({grooveSummary().reduce((a, f) => a + f.bars, 0)} mesures de batteurs professionnels). Aucun enregistrement n’est embarqué : seulement des statistiques.
+          </p>
+          <p className="small muted">
+            Contenu généré par IA : les beats sont composés avec l’assistance d’agents d’IA (locaux ou Claude). Chaque WAV exporté l’indique dans ses métadonnées (titre, logiciel, mention « AI-generated content »). Les sons de batterie, les instruments et les disques samplés sont synthétisés par l’app : aucun échantillon tiers à déclarer.
+          </p>
         </div>
       </div>
     </div>

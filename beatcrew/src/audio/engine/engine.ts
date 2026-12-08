@@ -5,7 +5,7 @@
 import type { AudioData, Project, Track } from '../../core/types';
 import { stepSeconds } from '../../core/project';
 import { collectEvents, playLength, type PlayMode } from '../../core/timeline';
-import { BufferCache, toAudioBuffer } from './buffers';
+import { BufferCache, toAudioBuffer, warmInstruments } from './buffers';
 import { MixGraph } from './graph';
 import { Scheduler } from './scheduler';
 import { playBuffer, type Voice } from './voices';
@@ -85,6 +85,8 @@ export class AudioEngine {
     if (this.playing) this.stop();
     const project = this.getProject();
     this.graph!.sync(project, { immediate: true });
+    // the notes of the modelled instruments are rendered before the first beat (once, then cached)
+    warmInstruments(project);
     this.mode = mode;
     this.patternId = patternId;
     this.bpm = project.bpm;

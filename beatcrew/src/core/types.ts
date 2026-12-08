@@ -64,8 +64,13 @@ export interface DrumSound {
 
 export type Wave = 'sine' | 'square' | 'sawtooth' | 'triangle';
 
+/** Instruments modelled from how the real ones make sound (rendered per note). */
+export type InstrumentModel = 'piano' | 'epiano' | 'bell' | 'musicbox' | 'kalimba' | 'marimba' | 'guitar' | 'harp';
+
 export interface SynthPatch {
   preset: string;
+  /** when set, notes come from the modelled instrument; filter, envelope and gain still apply */
+  model?: InstrumentModel;
   wave1: Wave;
   wave2: Wave;
   /** octave offset of oscillator 2 */

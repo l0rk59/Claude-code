@@ -1,4 +1,5 @@
 import { DEFAULT_MODEL, type Effort } from '../agents/claude/models';
+import { hasSecureStore, secretGet, secretSet } from '../platform';
 
 export type AgentMode = 'local' | 'claude';
 
@@ -40,10 +41,21 @@ export function loadSettings(): Settings {
   }
 }
 
+const SECRET = 'anthropic-api-key';
+
 export function saveSettings(s: Settings): void {
+  // on the desktop app the key is encrypted by the system and never kept in clear
+  const secure = hasSecureStore();
   try {
-    localStorage.setItem(KEY, JSON.stringify(s));
+    localStorage.setItem(KEY, JSON.stringify(secure ? { ...s, apiKey: '' } : s));
   } catch {
     /* storage full or disabled */
   }
+  if (secure) void secretSet(SECRET, s.apiKey);
+}
+
+/** The API key from the system's encrypted store (desktop app), if any. */
+export async function loadSecretKey(): Promise<string | null> {
+  if (!hasSecureStore()) return null;
+  return secretGet(SECRET);
 }

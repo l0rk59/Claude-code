@@ -212,6 +212,13 @@ export function voiceChord(tones: number[], prev: number[] | null, low = 52, hig
         last = p;
       }
       if (v[0] >= low && v[v.length - 1] <= high + 2) candidates.push(v);
+      // drop-2: the second voice from the top goes down an octave (how pianists open up 7th and 9th chords)
+      if (v.length >= 4) {
+        const d = [...v];
+        const [dropped] = d.splice(d.length - 2, 1);
+        const open = [dropped - 12, ...d].sort((a, b) => a - b);
+        if (open[0] >= low - 2 && open[open.length - 1] <= high + 2) candidates.push(open);
+      }
     }
   }
   if (candidates.length === 0) {

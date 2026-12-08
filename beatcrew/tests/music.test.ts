@@ -197,3 +197,39 @@ describe('engine details', () => {
     expect(avg(secondHalf)).toBeLessThan(avg(firstHalf));
   });
 });
+
+describe('modelled instruments', () => {
+  it('render in tune, without glitches', async () => {
+    const { renderModelNote, MODELS, MODEL_SR } = await import('../src/audio/dsp/instruments');
+    // the strongest component near the note (Goertzel scan in half-cent steps), after the attack
+    const pitchOf = (d: Float32Array, f0: number) => {
+      const a = Math.round(0.05 * MODEL_SR);
+      const n = Math.min(d.length - a, Math.round(0.35 * MODEL_SR));
+      let best = f0;
+      let bestP = -1;
+      for (let c = -80; c <= 80; c += 0.5) {
+        const f = f0 * Math.pow(2, c / 1200);
+        const w = (2 * Math.PI * f) / MODEL_SR;
+        const k = 2 * Math.cos(w);
+        let s1 = 0, s2 = 0;
+        for (let i = a; i < a + n; i++) {
+          const s0 = d[i] + k * s1 - s2;
+          s2 = s1;
+          s1 = s0;
+        }
+        const power = s1 * s1 + s2 * s2 - k * s1 * s2;
+        if (power > bestP) { bestP = power; best = f; }
+      }
+      return best;
+    };
+    for (const model of MODELS) {
+      for (const midi of [48, 60, 72]) {
+        const d = renderModelNote(model, midi, 1);
+        expect(d.every((x) => Number.isFinite(x) && Math.abs(x) <= 1)).toBe(true);
+        const f0 = 440 * Math.pow(2, (midi - 69) / 12);
+        const cents = 1200 * Math.log2(pitchOf(d, f0) / f0);
+        expect(Math.abs(cents), `${model} ${midi}: ${cents.toFixed(1)} cents`).toBeLessThan(6);
+      }
+    }
+  });
+});

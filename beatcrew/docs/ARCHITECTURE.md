@@ -80,35 +80,64 @@ hauteur MIDI, une vélocité et un éventuel glissé.
 
 ## Les agents locaux
 
-Chaque agent est une fonction déterministe pour une graine donnée, testée
-dans `tests/agents.test.ts`. La règle de base : **générer, noter, garder le
-meilleur**. Le batteur fait 8 prises, le mélodiste 12 brouillons, et le
-critique (`music/critic.ts`) les note :
+Chaque agent est une fonction déterministe pour une graine donnée. Les
+règles musicales qu'ils appliquent sont dans
+[DIRECTION-ARTISTIQUE.md](DIRECTION-ARTISTIQUE.md) ; voici où elles vivent.
 
-- batterie : densité, syncope, variation entre mesures, collisions
-  kick / snare ;
-- mélodie : notes d'accord sur les temps forts, mouvement conjoint,
-  ambitus, densité, résolution.
+| Fichier | Rôle |
+| --- | --- |
+| `agents/producer.ts` | Maestro : pipeline, révisions en français, `songFromLoop` (un morceau construit autour d'une boucle) |
+| `agents/music/direction.ts` | Visio : les 32 lanes, le dosage du groove par style, les formes de morceau, la fiche DA (`planDirection`) |
+| `agents/music/compose.ts` | La composition partie par partie avec contrôles qualité (`composeSong`) |
+| `agents/music/groove.ts` | Les modèles appris sur de vrais batteurs (`trained/grooves.json`) : placement, nuances, grooves et fills |
+| `agents/music/drums.ts` | Kicko : motif de base, réponse, fins de phrase, fills, modes par partie, prises notées |
+| `agents/music/harmony.ts` | Harmo : grilles, grille contrastée, turnaround, gamme de l'accord, comping qui laisse la place à la mélodie |
+| `agents/music/melody.ts` | Mélo : motif, question / réponse, séquences, ossature des couplets, contre-chant, registres |
+| `agents/music/bass.ts` | Subby : basse par style, couplet allégé, tenue, glissé de fin de partie |
+| `agents/music/critic.ts` | Critik : notes des prises et des brouillons, revue de chaque partie et du morceau (`reviewProject`) |
+| `agents/music/mixing.ts` | Mixo et Masta |
+| `agents/music/digger.ts` | Crate |
+| `agents/music/sounds.ts` | Sona |
 
-Les agents qui « écoutent » utilisent le rendu hors ligne et les mesures de
-`dsp/analysis.ts` :
-
-- l'ingé mix mesure chaque piste seule en LUFS ;
-- l'ingé mastering ajuste le limiteur jusqu'à la cible du style ;
-- le digger analyse le disque qu'il vient de presser.
+Le projet garde la fiche DA (`crew.vision`) et les notes de l'écoute finale
+(`crew.review`). Chaque pattern sait quelle partie il joue (`part` : intro,
+hook, verse, bridge, outro, build, drop, break, loop) et son énergie : les
+révisions (« refais la batterie ») réécrivent chaque partie selon son rôle,
+et respectent ce que l'utilisateur a vidé à la main.
 
 Ordre de travail de Maestro :
 
-1. sound design ;
-2. sample (si demandé) ;
-3. harmonie ;
-4. batterie ;
-5. basse (calée sur le kick) ;
-6. mélodie et contre-chant ;
-7. arrangement ;
-8. mix ;
-9. master ;
-10. verdict du critique.
+1. décision du sample (il change toute la direction) ;
+2. fiche DA de Visio, tempo, swing, tonalité ;
+3. sound design (palette, kit accordé, toms si le style joue de vrais fills) ;
+4. sample (si demandé) ;
+5. composition partie par partie (`composeSong`) : grilles, mélodie du
+   refrain avec contrôle qualité, puis pour chaque partie batterie, basse,
+   mélodie, contre-chant, accords, sample, et contrôle de cohérence ;
+6. sections et transitions ;
+7. mix, puis master ;
+8. écoute finale et verdict d'A&R.
+
+Les agents qui « écoutent » utilisent le rendu hors ligne et les mesures de
+`dsp/analysis.ts` : l'ingé mix mesure chaque piste seule en LUFS, l'ingé
+mastering ajuste le limiteur sur 4 mesures du refrain, le digger analyse le
+disque qu'il vient de presser.
+
+## Le son des instruments
+
+- **Instruments modélisés** (`audio/dsp/instruments.ts`) : piano (cordes
+  désaccordées, partiels étirés, marteau), piano électrique (FM), cloches,
+  boîte à musique, kalimba, marimba (modes de lames), guitare et harpe
+  (Karplus-Strong à accord fractionnaire). Une note est rendue tous les trois
+  demi-tons et en deux forces, une fois pour toutes (`buffers.ts`,
+  `warmInstruments` avant la lecture et les rendus), puis jouée comme un
+  sampler à travers le filtre et l'enveloppe du preset (`voices.ts`,
+  `playModel`).
+- **Batterie** : chaque coup choisit une variante de timbre (round robin
+  déterministe selon sa position) et une force (`dsp/drums.ts`,
+  `drumVariant`).
+- **Swing** sur les doubles croches ou sur les croches (`swingUnit`), et
+  transitions de section : cymbale inversée (`swell`) et fondu (`fadeOut`).
 
 ## Le mode Claude
 
@@ -134,7 +163,11 @@ Ordre de travail de Maestro :
 
 ## Tests
 
-- `npm test` : 68 tests unitaires.
+- `npm test` : 84 tests unitaires (dont `tests/music.test.ts` : groove
+  appris, fiche DA, formes, cohérence, moteur, justesse des instruments).
+- `scripts/eval/` : le banc d'évaluation musicale avant / après
+  ([EVALUATION.md](EVALUATION.md)).
+- Détail des tests : [INGENIERIE.md](INGENIERIE.md).
   - DSP : synthèse des 18 sons, WAV, transitoires, tempo, tonalité, LUFS,
     étirement, vinyle.
   - Ligne de temps et MIDI.

@@ -209,3 +209,21 @@ describe('timeline', () => {
     expect(midi.length).toBeGreaterThan(40);
   });
 });
+
+describe('wav metadata', () => {
+  it('writes a LIST/INFO chunk that readers skip and that names the AI generation', async () => {
+    const { encodeWav, decodeWav } = await import('../src/audio/dsp/wav');
+    const audio = { sampleRate: 44100, channels: [new Float32Array(1000).fill(0.25), new Float32Array(1000).fill(-0.25)] };
+    const bytes = encodeWav(audio, 16, { title: 'Brume de minuit', software: 'BeatCrew', comment: 'AI-generated content' });
+    const text = new TextDecoder().decode(bytes.subarray(0, 200));
+    expect(text).toContain('LIST');
+    expect(text).toContain('INFO');
+    expect(text).toContain('Brume de minuit');
+    expect(text).toContain('AI-generated content');
+    const back = decodeWav(bytes)!;
+    expect(back.channels.length).toBe(2);
+    expect(back.channels[0].length).toBe(1000);
+    expect(back.channels[0][10]).toBeCloseTo(0.25, 2);
+    expect(back.channels[1][10]).toBeCloseTo(-0.25, 2);
+  });
+});

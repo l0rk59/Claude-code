@@ -99,7 +99,8 @@ jobs:
         run: |
           chmod +x gradlew
           if [ "$SIGNED" = "true" ]; then
-            ./gradlew --no-daemon assembleRelease \
+            # the APK for direct installs, the App Bundle (AAB) that Google Play requires
+            ./gradlew --no-daemon assembleRelease bundleRelease \
               -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.jks" \
               -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
               -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
@@ -126,6 +127,17 @@ jobs:
         with:
           name: ${{ env.APK }}
           path: beatcrew/${{ env.APK }}
+          retention-days: 30
+
+      - name: App Bundle for Google Play
+        if: env.SIGNED == 'true'
+        run: mv android/app/build/outputs/bundle/release/app-release.aab "BeatCrew-${VERSION}.aab"
+
+      - uses: actions/upload-artifact@v4
+        if: env.SIGNED == 'true'
+        with:
+          name: BeatCrew-${{ env.VERSION }}.aab
+          path: beatcrew/BeatCrew-${{ env.VERSION }}.aab
           retention-days: 30
 
       - name: Add to the release
