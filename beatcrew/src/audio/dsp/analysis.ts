@@ -338,6 +338,8 @@ export interface LoudnessReport {
   lufs: number;
   /** loudest 3 s window, LUFS */
   shortTermMax: number;
+  /** loudness range (EBU R128 LRA), LU: how much the loudness moves over the track */
+  lra: number;
   /** sample peak, dBFS */
   peakDb: number;
   /** estimated true peak (4x interpolation), dBFS */
@@ -384,12 +386,22 @@ export function measureLoudness(audio: AudioData): LoudnessReport {
   // short-term: 3 s windows
   const st = Math.floor(sr * 3);
   let shortTermMax = -70;
+  const shortTerms: number[] = [];
   for (let s = 0; s + st <= len; s += Math.floor(sr * 0.5)) {
     let z = 0;
     for (const c of cums) z += (c[s + st] - c[s]) / st;
     shortTermMax = Math.max(shortTermMax, lk(z));
+    shortTerms.push(z);
   }
   if (len < st) shortTermMax = lufs;
+  // LRA: 10th to 95th percentile of the short-term loudness, gated at -70 LUFS and 20 LU under the mean
+  let lra = 0;
+  const stAbs = shortTerms.filter((z) => lk(z) > -70);
+  if (stAbs.length > 1) {
+    const rel = lk(stAbs.reduce((a, b) => a + b, 0) / stAbs.length) - 20;
+    const levels = stAbs.map(lk).filter((l) => l > rel).sort((a, b) => a - b);
+    if (levels.length > 1) lra = levels[Math.round((levels.length - 1) * 0.95)] - levels[Math.round((levels.length - 1) * 0.1)];
+  }
   let peak = 0;
   let tp = 0;
   for (const ch of audio.channels) {
@@ -409,7 +421,7 @@ export function measureLoudness(audio: AudioData): LoudnessReport {
   }
   tp = Math.max(tp, peak);
   const toDb = (g: number) => 20 * Math.log10(Math.max(g, 1e-9));
-  return { lufs, shortTermMax, peakDb: toDb(peak), truePeakDb: toDb(tp) };
+  return { lufs, shortTermMax, lra, peakDb: toDb(peak), truePeakDb: toDb(tp) };
 }
 
 export interface SpectralBalance {

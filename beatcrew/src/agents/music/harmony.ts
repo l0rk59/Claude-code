@@ -20,7 +20,7 @@ export function chooseKey(genre: GenreProfile, mood: string, rng: Rng, override?
   return { root, scale };
 }
 
-function isMinorish(s: ScaleName): boolean {
+export function isMinorish(s: ScaleName): boolean {
   return ['minor', 'harmonicMinor', 'melodicMinor', 'dorian', 'phrygian', 'minorPentatonic', 'blues'].includes(s);
 }
 

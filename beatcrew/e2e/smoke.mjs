@@ -98,6 +98,48 @@ const audioStats = (page, mode = 'pattern') =>
   });
   report.trap = info;
   check(info.done && info.tracks >= 6 && info.notes > 50, `trap beat generated through the UI (${info.tracks} tracks, ${info.notes} notes, ${info.sections} sections)`);
+
+  // a reference track: the beat just made, exported to a WAV, imported as a reference
+  {
+    const b64 = await page.evaluate(async () => {
+      const bc = window.__beatcrew;
+      const a = await bc.renderProject(bc.useStore.getState().project, { mode: 'song', sampleRate: 22050, tail: 0.5, toStep: 16 * 24 });
+      const n = a.channels[0].length;
+      const buf = new ArrayBuffer(44 + n * 4);
+      const v = new DataView(buf);
+      const w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+      w(0, 'RIFF'); v.setUint32(4, 36 + n * 4, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 2, true);
+      v.setUint32(24, 22050, true); v.setUint32(28, 22050 * 4, true); v.setUint16(32, 4, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 4, true);
+      let o = 44;
+      for (let i = 0; i < n; i++) for (let c = 0; c < 2; c++) { const x = Math.max(-1, Math.min(1, a.channels[Math.min(c, a.channels.length - 1)][i])); v.setInt16(o, x < 0 ? x * 32768 : x * 32767, true); o += 2; }
+      const bytes = new Uint8Array(buf);
+      let s = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      return btoa(s);
+    });
+    const { writeFile } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const refFile = join(tmpdir(), 'reference-e2e.wav');
+    await writeFile(refFile, Buffer.from(b64, 'base64'));
+    const bpm = await page.evaluate(() => window.__beatcrew.useStore.getState().project.bpm);
+    await page.setInputFiles('input[type=file][accept*="audio"]', refFile);
+    await page.waitForSelector('.refcard', { timeout: 60000 });
+    const summary = await page.locator('.refcard p.tiny').first().innerText();
+    const heard = Number(/(\d+) BPM/.exec(summary)?.[1] ?? 0);
+    check(Math.abs(heard - bpm) <= 2 || Math.abs(heard * 2 - bpm) <= 3 || Math.abs(heard - bpm * 2) <= 3, `reference analysed on the device (${summary}; beat at ${bpm} BPM)`);
+    await page.locator('.refcard').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: join(shots, 'desktop-1b-reference.png') });
+    await page.click('button:has-text("Lancer l’équipe")');
+    await page.waitForFunction(() => window.__beatcrew.useStore.getState().busy, null, { timeout: 5000 }).catch(() => {});
+    await waitIdle(page);
+    const followed = await page.evaluate(() => {
+      const s = window.__beatcrew.useStore.getState();
+      return { log: s.log.some((e) => /Morceau de référence/.test(e.text)), ref: !!s.project.crew?.reference, bpm: s.project.bpm };
+    });
+    report.reference = { summary, ...followed };
+    check(followed.log && followed.ref, `the crew followed the reference (beat at ${followed.bpm} BPM)`);
+    await page.click('.refcard button:has-text("Retirer")');
+  }
   check(info.errors.length === 0, `no agent error (${info.errors.join(' | ')})`);
   await page.waitForTimeout(1500);
   const playing = await page.evaluate(() => ({ playing: window.__beatcrew.engine.playing, pos: window.__beatcrew.engine.position(), state: window.__beatcrew.engine.ctx?.state }));

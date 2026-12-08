@@ -8,6 +8,7 @@ import { quickAction } from '../../state/session';
 import { useFrame } from '../hooks';
 import { Icon } from '../Icon';
 import { Slider, TrackEditor } from '../TrackEditor';
+import type { LoudnessGoal } from '../../core/types';
 
 const DELAYS: Array<{ v: number; label: string }> = [
   { v: 1, label: '1/16' },
@@ -58,6 +59,12 @@ function Strip({ track, selected }: { track: Track; selected: boolean }) {
   );
 }
 
+const LOUDNESS: Array<{ id: LoudnessGoal; label: string; hint: string }> = [
+  { id: 'streaming', label: 'Streaming', hint: 'Dynamique, vers -13 LUFS : les plateformes baissent les morceaux plus forts, celui-ci garde tout son punch.' },
+  { id: 'balanced', label: 'Équilibré', hint: 'Fort mais vivant : le limiteur ne prend que 3 dB aux crêtes (comme les productions que l’équipe a écoutées).' },
+  { id: 'loud', label: 'Fort', hint: 'Niveau club ou beat store : plus fort, au prix d’un peu de punch.' },
+];
+
 function MasterPanel() {
   const master = useStore((s) => s.project.master);
   const fx = useStore((s) => s.project.fx);
@@ -97,7 +104,18 @@ function MasterPanel() {
         <Slider label="Vinyle" value={master.lofi} min={0} max={1} fmt={pct} onChange={(v) => up('lofi', (p) => { p.master.lofi = v; })} />
         <Slider label="Largeur" value={master.width} min={0} max={2} fmt={pct} onChange={(v) => up('width', (p) => { p.master.width = v; })} />
         <Slider label="Graves" value={master.eqLow} min={-12} max={12} step={0.5} fmt={(v) => `${v.toFixed(1)} dB`} onChange={(v) => up('eql', (p) => { p.master.eqLow = v; })} />
+        <Slider label="Bas-médium" value={master.eqLowMid ?? 0} min={-8} max={8} step={0.5} fmt={(v) => `${v.toFixed(1)} dB`} onChange={(v) => up('eqlm', (p) => { p.master.eqLowMid = v; })} />
+        <Slider label="Présence" value={master.eqPresence ?? 0} min={-8} max={8} step={0.5} fmt={(v) => `${v.toFixed(1)} dB`} onChange={(v) => up('eqp', (p) => { p.master.eqPresence = v; })} />
         <Slider label="Aigus" value={master.eqHigh} min={-12} max={12} step={0.5} fmt={(v) => `${v.toFixed(1)} dB`} onChange={(v) => up('eqh', (p) => { p.master.eqHigh = v; })} />
+        <div className="field">
+          <label>Volume visé par le master auto</label>
+          <div className="seg" role="group" aria-label="Volume visé">
+            {LOUDNESS.map((g) => (
+              <button key={g.id} className={(master.loudness ?? 'balanced') === g.id ? 'on' : ''} title={g.hint} onClick={() => up('goal', (p) => { p.master.loudness = g.id; })}>{g.label}</button>
+            ))}
+          </div>
+          <p className="tiny muted">{LOUDNESS.find((g) => g.id === (master.loudness ?? 'balanced'))!.hint}</p>
+        </div>
         <div className="row wrap">
           <button className="btn small" onClick={() => void measure()} disabled={measuring}>{measuring ? <span className="spinner" /> : <Icon name="info" />} Mesurer le volume</button>
           <button className="btn small accent" onClick={() => void quickAction('master')}><Icon name="wand" /> Master auto</button>

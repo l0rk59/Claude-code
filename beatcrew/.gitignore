@@ -12,6 +12,7 @@ electron/app/icon.png
 # screenshots: e2e/smoke.mjs regenerates them; only a few are kept for the README
 docs/screenshots/*
 !docs/screenshots/desktop-1-agents.png
+!docs/screenshots/desktop-1b-reference.png
 !docs/screenshots/desktop-2-sequenceur.png
 !docs/screenshots/desktop-3-pianoroll.png
 !docs/screenshots/desktop-4-pads.png

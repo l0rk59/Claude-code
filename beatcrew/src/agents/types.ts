@@ -1,6 +1,6 @@
 // The crew and what they report while they work.
 
-import type { AudioData, KeySignature, Project } from '../core/types';
+import type { AudioData, KeySignature, Project, ReferenceTrack } from '../core/types';
 import type { RenderOptions } from '../audio/engine/render';
 import type { SampleStore } from '../audio/samples';
 import type { TasteBias } from './taste';
@@ -85,7 +85,11 @@ export interface Brief {
   name?: string;
   /** what the user liked before in this style (learned on the device) */
   taste?: TasteBias;
+  /** a track the user wants the beat to feel like: only its measurements, nothing is copied */
+  reference?: ReferenceTrack;
 }
+
+export type { ReferenceTrack };
 
 export function checkAborted(signal?: AbortSignal): void {
   if (signal?.aborted) throw new DOMException('Arrêté', 'AbortError');

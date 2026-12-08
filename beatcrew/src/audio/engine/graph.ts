@@ -31,7 +31,29 @@ function setSmooth(p: AudioParam, v: number, ctx: BaseAudioContext, immediate: b
 
 const curves = new Map<string, Float32Array<ArrayBuffer>>();
 
-/** tanh saturation curve, cached per amount. */
+/**
+ * Tape-like saturation for the master: unity gain on quiet signals, the peaks
+ * rounded off (about 1 dB at -6 dBFS for 15 %). Unlike driveCurve, it does not
+ * lift the quiet parts, so it colours without squashing the transients.
+ * The curve covers ±2 (fed at half level): a hot bus bends instead of clipping.
+ */
+export function tapeCurve(amount: number): Float32Array<ArrayBuffer> {
+  const key = `tape|${amount.toFixed(3)}`;
+  let c = curves.get(key);
+  if (!c) {
+    const n = 4096;
+    c = new Float32Array(new ArrayBuffer(n * 4));
+    const k = 1 + amount * 2;
+    for (let i = 0; i < n; i++) {
+      const x = ((i / (n - 1)) * 2 - 1) * 2;
+      c[i] = Math.tanh(x * k) / k;
+    }
+    curves.set(key, c);
+  }
+  return c;
+}
+
+/** tanh saturation curve, cached per amount (channel drive: it lifts the body and clips the peaks). */
 export function driveCurve(amount: number, ceiling = 1): Float32Array<ArrayBuffer> {
   const key = `${amount.toFixed(3)}|${ceiling.toFixed(3)}`;
   let c = curves.get(key);
@@ -105,6 +127,8 @@ export class ChannelStrip {
   private lp: BiquadFilterNode;
   private chorusWet: GainNode | null = null;
   private chorusLfo: OscillatorNode | null = null;
+  private side: GainNode | null = null;
+  private sideLfo: OscillatorNode | null = null;
   private pan: StereoPannerNode;
   private fader: GainNode;
   private muteGain: GainNode;
@@ -201,6 +225,38 @@ export class ChannelStrip {
     return this.chorusWet;
   }
 
+  /**
+   * Width without phase trouble: a delayed, high-passed copy goes to the left
+   * and, inverted, to the right. It cancels when summed to mono; the lows stay centred.
+   */
+  private ensureSide(): GainNode {
+    if (this.side) return this.side;
+    const c = this.ctx;
+    const dl = c.createDelay(0.05);
+    dl.delayTime.value = 0.0137;
+    // the delay drifts slowly (±1.2 ms): no fixed comb colours the sound
+    this.sideLfo = c.createOscillator();
+    this.sideLfo.frequency.value = 0.21;
+    const depth = c.createGain();
+    depth.gain.value = 0.0012;
+    this.sideLfo.connect(depth).connect(dl.delayTime);
+    this.sideLfo.start();
+    const hp = c.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 250;
+    hp.Q.value = 0.6;
+    this.side = c.createGain();
+    this.side.gain.value = 0;
+    const invert = c.createGain();
+    invert.gain.value = -1;
+    const merge = c.createChannelMerger(2);
+    this.duck.connect(dl).connect(hp).connect(this.side);
+    this.side.connect(merge, 0, 0);
+    this.side.connect(invert).connect(merge, 0, 1);
+    merge.connect(this.fader);
+    return this.side;
+  }
+
   apply(s: ChannelSettings, audible: boolean, immediate = false): void {
     const c = this.ctx;
     this.rewire(s.drive > 0.001, s.comp > 0.001);
@@ -210,7 +266,7 @@ export class ChannelStrip {
     setSmooth(this.mid.gain, s.eqMid, c, immediate);
     setSmooth(this.high.gain, s.eqHigh, c, immediate);
     if (Math.abs(s.drive - this.lastDrive) > 0.001) {
-      this.shaper.curve = s.drive > 0.001 ? driveCurve(s.drive * 0.8) : null;
+      this.shaper.curve = s.drive > 0.001 ? driveCurve(s.drive * 0.65) : null;
       this.shaper.oversample = s.drive > 0.001 ? '2x' : 'none';
       this.lastDrive = s.drive;
     }
@@ -218,6 +274,8 @@ export class ChannelStrip {
     setSmooth(this.comp.ratio, 1 + s.comp * 7, c, immediate);
     setSmooth(this.makeup.gain, dbToGain(s.comp * 9 - s.drive * 3), c, immediate);
     if (s.chorus > 0.001 || this.chorusWet) setSmooth(this.ensureChorus().gain, s.chorus * 0.55, c, immediate);
+    const width = s.width ?? 0;
+    if (width > 0.001 || this.side) setSmooth(this.ensureSide().gain, width * 0.7, c, immediate);
     setSmooth(this.pan.pan, Math.max(-1, Math.min(1, s.pan)), c, immediate);
     setSmooth(this.fader.gain, s.volume <= -59 ? 0 : dbToGain(s.volume), c, immediate);
     setSmooth(this.muteGain.gain, audible ? 1 : 0, c, immediate);
@@ -250,10 +308,12 @@ export class ChannelStrip {
   }
 
   dispose(): void {
-    try {
-      this.chorusLfo?.stop();
-    } catch {
-      /* already stopped */
+    for (const lfo of [this.chorusLfo, this.sideLfo]) {
+      try {
+        lfo?.stop();
+      } catch {
+        /* already stopped */
+      }
     }
     this.muteGain.disconnect();
     this.input.disconnect();
@@ -268,8 +328,12 @@ export class MasterBus {
   private glue: DynamicsCompressorNode;
   private glueMakeup: GainNode;
   private low: BiquadFilterNode;
+  private lowMid: BiquadFilterNode;
+  private presence: BiquadFilterNode;
   private high: BiquadFilterNode;
   private sat: WaveShaperNode;
+  /** halves the signal into the tape curve, which covers ±2 (+6 dBFS): a hot bus bends instead of clipping */
+  private satIn: GainNode;
   private lofiLp: BiquadFilterNode;
   private widthLL: GainNode;
   private widthLR: GainNode;
@@ -289,7 +353,8 @@ export class MasterBus {
     const c = ctx;
     this.input = c.createGain();
     this.glue = c.createDynamicsCompressor();
-    this.glue.attack.value = 0.02;
+    // 30 ms: the kick and snare attacks pass before the glue reacts (punch kept)
+    this.glue.attack.value = 0.03;
     this.glue.release.value = 0.2;
     this.glue.knee.value = 10;
     this.glueMakeup = c.createGain();
@@ -299,7 +364,16 @@ export class MasterBus {
     this.high = c.createBiquadFilter();
     this.high.type = 'highshelf';
     this.high.frequency.value = 9000;
+    this.lowMid = c.createBiquadFilter();
+    this.lowMid.type = 'peaking';
+    this.lowMid.frequency.value = 350;
+    this.lowMid.Q.value = 0.8;
+    this.presence = c.createBiquadFilter();
+    this.presence.type = 'peaking';
+    this.presence.frequency.value = 3000;
+    this.presence.Q.value = 0.8;
     this.sat = c.createWaveShaper();
+    this.satIn = c.createGain();
     this.sweep = c.createBiquadFilter();
     this.sweep.type = 'lowpass';
     this.sweep.frequency.value = 20000;
@@ -329,7 +403,7 @@ export class MasterBus {
     this.vinylGain = c.createGain();
     this.vinylGain.gain.value = 0;
 
-    this.input.connect(this.glue).connect(this.glueMakeup).connect(this.low).connect(this.high).connect(this.sat)
+    this.input.connect(this.glue).connect(this.glueMakeup).connect(this.low).connect(this.lowMid).connect(this.presence).connect(this.high).connect(this.satIn).connect(this.sat)
       .connect(this.sweep).connect(this.lofiLp).connect(split);
     split.connect(this.widthLL, 0);
     split.connect(this.widthLR, 0);
@@ -349,13 +423,16 @@ export class MasterBus {
   apply(m: MasterSettings, immediate = false): void {
     const c = this.ctx;
     setSmooth(this.glue.threshold, -m.glue * 22, c, immediate);
-    setSmooth(this.glue.ratio, 1 + m.glue * 3, c, immediate);
+    setSmooth(this.glue.ratio, 1 + m.glue * 2.5, c, immediate);
     setSmooth(this.glueMakeup.gain, dbToGain(m.glue * 5), c, immediate);
     setSmooth(this.low.gain, m.eqLow, c, immediate);
+    setSmooth(this.lowMid.gain, m.eqLowMid ?? 0, c, immediate);
+    setSmooth(this.presence.gain, m.eqPresence ?? 0, c, immediate);
     setSmooth(this.high.gain, m.eqHigh, c, immediate);
     if (Math.abs(m.saturation - this.lastSat) > 0.001) {
-      this.sat.curve = m.saturation > 0.001 ? driveCurve(m.saturation * 0.5) : null;
+      this.sat.curve = m.saturation > 0.001 ? tapeCurve(m.saturation) : null;
       this.sat.oversample = m.saturation > 0.001 ? '2x' : 'none';
+      this.satIn.gain.value = m.saturation > 0.001 ? 0.5 : 1;
       this.lastSat = m.saturation;
     }
     setSmooth(this.lofiLp.frequency, m.lofi > 0.001 ? 16000 - m.lofi * 11500 : 20000, c, immediate);

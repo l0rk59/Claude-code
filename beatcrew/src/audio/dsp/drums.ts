@@ -73,8 +73,10 @@ export function renderDrum(p: DrumSound, sr: number): Float32Array {
     case 'kick808': {
       const is808 = p.type === 'kick808';
       const f0 = (is808 ? 46 : 52) * tune * (0.92 + p.tone * 0.2);
-      const fStart = f0 * (is808 ? 1.6 + p.punch * 2.4 : 2.6 + p.punch * 5);
-      const tauP = is808 ? 0.045 : 0.028 + (1 - p.punch) * 0.03;
+      // the pitch falls to the fundamental in 10-25 ms: the attack is felt as a punch
+      // and the sub arrives with it (a slower fall sounds soft and laser-like)
+      const fStart = f0 * (is808 ? 1.5 + p.punch * 2 : 2 + p.punch * 3.2);
+      const tauP = is808 ? 0.03 : 0.008 + (1 - p.punch) * 0.02;
       const len = is808 ? 0.9 * decay + 0.35 : 0.32 * decay + 0.12;
       const tauA = len * (is808 ? 0.42 : 0.33);
       const n = Math.floor(len * sr);

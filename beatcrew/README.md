@@ -29,23 +29,24 @@ Les dossiers du projet :
 | --- | --- |
 | [docs/RECHERCHE.md](docs/RECHERCHE.md) | Les logiciels du marché : fonctions, prix, parties payantes |
 | [docs/DIRECTION-ARTISTIQUE.md](docs/DIRECTION-ARTISTIQUE.md) | La bible musicale : règles de cohérence, lanes, groove, son, contrôles qualité, métiers |
-| [docs/EVALUATION.md](docs/EVALUATION.md) | Le moteur musical mesuré avant / après sur 90 morceaux |
+| [docs/EVALUATION.md](docs/EVALUATION.md) | Le moteur musical mesuré avant / après sur 90 morceaux, et le son comparé à de vraies productions |
 | [docs/MAJOR-ET-BUSINESS.md](docs/MAJOR-ET-BUSINESS.md) | La chaîne de valeur d'une major appliquée aux beats et au produit, modèle économique |
 | [docs/INGENIERIE.md](docs/INGENIERIE.md) | Qualité, performance, sécurité, livraison, modèles entraînés, feuille de route |
 | [docs/JURIDIQUE.md](docs/JURIDIQUE.md) | Licences, AI Act, droit d'auteur, plateformes, magasins d'applications, RGPD |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Le code |
-| [training/README.md](training/README.md) | L'entraînement des agents locaux sur de vrais batteurs |
+| [training/README.md](training/README.md) | L'entraînement des agents locaux : de vrais batteurs, et l'oreille qui a écouté de vraies productions |
+| [training/CORPUS.md](training/CORPUS.md) | Les 268 productions écoutées (artistes, licences, liens) |
 
 ## Ce que fait l'app
 
 | Écran | Contenu |
 | --- | --- |
-| **Agents** | Brief (texte libre, 15 styles, 9 ambiances, boucle ou morceau complet, sample oui ou non, énergie, complexité, tempo et tonalité), fil de discussion avec l'équipe, demandes de changements, actions rapides. |
+| **Agents** | Brief (texte libre, 15 styles, 9 ambiances, boucle ou morceau complet, sample oui ou non, énergie, complexité, tempo et tonalité, morceau de référence analysé sur l'appareil), fil de discussion avec l'équipe, demandes de changements, actions rapides. |
 | **Séquenceur** | Grille par piste, de 1 à 8 mesures. Outils : note, accent, ghost, roll ×2, roll ×3, triolet. Mute, solo, patterns, réglages du son de chaque piste. |
 | **Piano roll** | Dessiner, déplacer, allonger et effacer des notes. Grille de 1/4 à 1/32, triolets, vélocité, glissés de 808, lignes de la gamme surlignées, nom des accords au-dessus des mesures, autres pistes en filigrane. |
 | **Pads** | 16 pads (kit, chops d'un sample ou gamme d'un instrument), enregistrement en direct quantifié, note repeat (1/8 à 1/32 et triolets), touches du clavier. |
 | **Sampler** | Import (WAV, MP3, OGG, FLAC, M4A), enregistrement au micro, digger, forme d'onde avec sélection. Découpe par transitoires, en parts égales ou par temps. Analyse du tempo, de la tonalité et du volume (LUFS). Rogner, normaliser, inverser, fondus, transposer, accélérer façon vinyle, caler au tempo, vieillir au vinyle. Bounce d'un pattern en sample. |
-| **Mixeur** | Volume, panoramique, envois reverb et delay, vumètres, mute, solo. Par piste : EQ 3 bandes, coupe-bas et coupe-haut, saturation, compression, sidechain, chorus. Master : glue, saturation, vinyle, largeur, limiteur, mesure LUFS. |
+| **Mixeur** | Volume, panoramique, envois reverb et delay, vumètres, mute, solo. Par piste : EQ 3 bandes, coupe-bas et coupe-haut, saturation, compression, sidechain, chorus, largeur stéréo compatible mono. Master : glue, saturation, vinyle, largeur, EQ 4 bandes (graves, bas-médium, présence, aigus), limiteur, volume visé (Streaming, Équilibré, Fort), mesure LUFS. |
 | **Morceau** | Sections (intro, refrain, couplet, pont…), pistes coupées par section, transitions (filtre, riser, impact, blanc avant le drop). |
 | **Projet** | Sauvegarde automatique sur l'appareil, liste des projets. Export WAV (morceau ou boucle, 24 bits), stems (ZIP), MIDI, fichier projet `.beatcrew`. Import. |
 | **Réglages** | Clé API Anthropic, modèles et réflexion de Claude, métronome, notes en Do Ré Mi. |
@@ -104,8 +105,20 @@ trap mélodique, plugg, drill UK, boom bap jazzy, afro-love, deep house…
 - **Maestro** fait passer un contrôle qualité à chaque partie : une
   mélodie qui frotte avec les accords est réécrite.
 - **Mixo** écoute chaque piste seule et règle faders, EQ, panoramique,
-  envois et sidechain ; **Masta** pousse le limiteur jusqu'à la loudness du
-  style, mesurée sur le refrain.
+  largeur, envois et sidechain, puis compare la courbe tonale du mix à celle
+  de vraies productions du style ; **Masta** corrige la couleur et la
+  largeur du master vers ces références et monte le volume sans dépasser un
+  budget de limiteur (Streaming, Équilibré ou Fort), pour garder le punch.
+- **L'oreille** de l'équipe a écouté 527 sorties de netlabels sous licences
+  Creative Commons. Elle en a gardé 268, dont elle n'a retenu que des mesures
+  (volume, punch, largeur, courbe tonale, mouvement de l'énergie). Ces
+  mesures guident le mix, le master et l'arrangement (`training/CORPUS.md`
+  pour les crédits).
+- **Morceau de référence** : importe un titre dont tu aimes le son ; il est
+  analysé sur l'appareil (tempo, tonalité, swing, énergie, couleur du mix) et
+  l'équipe s'en inspire sans rien en copier.
+
+  ![Morceau de référence analysé sur l'appareil](docs/screenshots/desktop-1b-reference.png)
 - **Critik** écoute le morceau final et note l'harmonie, la basse,
   l'arrangement et le groove ; **Visio** rend son verdict.
 - **Tes goûts** : après chaque beat, « J'aime » ou « Pas pour moi » apprend

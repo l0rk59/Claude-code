@@ -51,6 +51,42 @@ function checkProject(p: Project): void {
   }
 }
 
+describe('reference track', () => {
+  // what the ear would say of a 96 BPM A minor track with swung eighths
+  const reference = {
+    name: 'ma référence',
+    profile: {
+      seconds: 180, gridStart: 0.1, bpm: 192, bpmConfidence: 0.5, gridFit: 0.7, swing16: 51, swing8: 58,
+      key: { root: 9, minor: true, confidence: 0.6 },
+      chords: [], harmonicRhythm: 0.5, energy: [-6, -2, 0, -1], sections: [0],
+      drums: { kick: [], snare: [], hat: [], kickVel: [], snareVel: [], hatVel: [], patterns: [] },
+      density: { kick: 3, snare: 2, hat: 8 },
+      spectrum: { bands: [], db: [], tilt: -2.5 },
+      stereo: { width: 0.05, lowWidth: 0.01 },
+      loudness: { lufs: -11, truePeakDb: -1, crestDb: 14, psrDb: 9, lra: 5 },
+    },
+  };
+
+  it('lends its tempo (half of 192, in the style), key and swing, and is kept with the project', async () => {
+    const events: AgentEvent[] = [];
+    const p = await produceBeat({ genre: 'boombap', mood: '', structure: 'loop', sampling: 'off', complexity: 0.5, energy: 0.6, seed: 3, reference }, ctx(events));
+    expect(p.bpm).toBe(96);
+    expect(p.key.root).toBe(9);
+    expect(['minor', 'harmonicMinor', 'melodicMinor', 'dorian', 'phrygian', 'minorPentatonic', 'blues']).toContain(p.key.scale);
+    expect(p.swing).toBe(58);
+    expect(p.crew?.reference?.name).toBe('ma référence');
+    const said = events.find((e) => /Morceau de référence/.test(e.text))?.text ?? '';
+    expect(said).toContain('le tempo');
+    expect(said).toContain('aucune note');
+  });
+
+  it('never overrides what the user set by hand', async () => {
+    const p = await produceBeat({ genre: 'boombap', mood: '', structure: 'loop', sampling: 'off', complexity: 0.5, energy: 0.6, seed: 3, reference, bpm: 88, key: { root: 2, scale: 'minor' } }, ctx());
+    expect(p.bpm).toBe(88);
+    expect(p.key.root).toBe(2);
+  });
+});
+
 describe('producer', () => {
   for (const genre of GENRES) {
     it(`produces a ${genre.name} beat`, async () => {

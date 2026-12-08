@@ -7,10 +7,10 @@ import type { ChordInfo, DrumType, KeySignature, Note, PartKind, Pattern, Projec
 import { Rng } from '../core/random';
 import { DEFAULT_FX, DEFAULT_MASTER, SYNTH_PRESETS } from '../core/presets';
 import { makeSamplerTrack, newSection } from '../core/project';
-import { NOTE_NAMES, chordName, keyLabel, mod, transposeInterval } from '../core/theory';
+import { NOTE_NAMES, NOTE_NAMES_FR, chordName, keyLabel, mod, transposeInterval } from '../core/theory';
 import { GENRES, genreById, type GenreProfile } from './genres';
 import { buildKit, makeBass, makeInstrument, tuneKit } from './music/sounds';
-import { chordPart, chordRhythmFor, chooseKey, contrastProgression, generateProgression, padPart, tileProgression, withTurnaround } from './music/harmony';
+import { chordPart, chordRhythmFor, chooseKey, contrastProgression, generateProgression, isMinorish, padPart, tileProgression, withTurnaround } from './music/harmony';
 import { generateDrums } from './music/drums';
 import { generateBass } from './music/bass';
 import { counterRange, fitMelody, generateCounter, generateMelody, thinMelody } from './music/melody';
@@ -171,7 +171,16 @@ export async function produceBeat(brief: Brief, ctx: AgentContext): Promise<Proj
   if (brief.taste && (Object.keys(brief.taste.lanes).length || Object.keys(brief.taste.presets).length)) {
     log('director', 'info', 'Je tiens compte de tes avis précédents sur ce style (sous-styles, instruments et tempo que tu as aimés).');
   }
+  // a reference track lends its tempo, key, swing and mix colour; nothing of it is copied
+  const ref = brief.reference?.profile;
+  const taken: string[] = [];
   let bpm = brief.bpm ?? hints.bpm;
+  if (!bpm && ref && ref.bpmConfidence >= 0.08) {
+    taken.push('le tempo');
+    // its tempo, or the half / double that sits in the style
+    const mid = (genre.bpm[0] + genre.bpm[1]) / 2;
+    bpm = Math.round([ref.bpm / 2, ref.bpm, ref.bpm * 2].reduce((b, x) => (Math.abs(Math.log2(x / mid)) < Math.abs(Math.log2(b / mid)) ? x : b), ref.bpm));
+  }
   if (!bpm) {
     const [lo, hi] = genre.bpm;
     const moodShift = mood === 'chill' || mood === 'planant' || mood === 'mélancolique' ? -0.15 : mood === 'énergique' || mood === 'agressif' ? 0.15 : 0;
@@ -179,8 +188,26 @@ export async function produceBeat(brief: Brief, ctx: AgentContext): Promise<Proj
     // the tempo of the beats the user liked pulls halfway
     if (brief.taste?.bpm) bpm = Math.round(Math.max(lo, Math.min(hi, (bpm + brief.taste.bpm) / 2)));
   }
-  const swing = Math.round(rng.float(genre.swing[0], genre.swing[1]));
-  const key = chooseKey(genre, mood, rng, brief.key ?? hints.key);
+  const rolledSwing = Math.round(rng.float(genre.swing[0], genre.swing[1]));
+  const refSwing = ref && ref.gridFit >= 0.5 ? (dir.feel.swingUnit === 2 ? ref.swing8 : ref.swing16) : undefined;
+  if (refSwing !== undefined) taken.push('le swing');
+  const swing = refSwing !== undefined ? Math.round(Math.max(50, Math.min(68, refSwing))) : rolledSwing;
+  let keyWish = brief.key ?? hints.key;
+  if (!keyWish && ref && ref.key.confidence >= 0.25) {
+    // the reference's tonic and mode, in the scale of that mode the style prefers
+    const scales = genre.scales.filter(([sc]) => isMinorish(sc) === ref.key.minor).sort((a, b) => b[1] - a[1]);
+    keyWish = { root: ref.key.root, scale: scales[0]?.[0] ?? (ref.key.minor ? 'minor' : 'major') };
+    taken.push('la tonalité');
+  }
+  const key = chooseKey(genre, mood, rng, keyWish);
+  if (ref && brief.reference) {
+    const keyName = ref.key.confidence >= 0.25 ? `${NOTE_NAMES_FR[ref.key.root]} ${ref.key.minor ? 'mineur' : 'majeur'}` : 'tonalité incertaine';
+    log(
+      'director',
+      'info',
+      `Morceau de référence « ${brief.reference.name} » : ${ref.bpm} BPM, ${keyName}, swing ${Math.max(ref.swing8, ref.swing16)} %, ${ref.loudness.lufs} LUFS, punch ${ref.loudness.psrDb} dB, largeur ${(ref.stereo.width * 100).toFixed(1)} %. J’en prends ${[...taken, 'la couleur du mix'].join(', ')} ; aucune note ni aucun son n’en est copié.`,
+    );
+  }
   log('director', 'done', dir.art.notes[0], [...dir.art.notes.slice(1), '', 'Plan du morceau :', ...dir.art.plan.map((l) => `· ${l}`)].join('\n'));
   log('producer', 'info', `Plan de production : ${bpm} BPM, swing ${swing} %${dir.feel.swingUnit === 2 && swing > 51 ? ' (sur les croches)' : ''}, ${keyLabel(key)}, ${full ? `morceau de ${dir.form.sections.reduce((a, x) => a + x.bars, 0)} mesures en ${dir.form.sections.length} sections` : 'boucle de 8 mesures'}${useSample ? ', construit autour d’un sample' : ''}. Chaque partie passe un contrôle qualité.`);
 
@@ -272,6 +299,7 @@ export async function produceBeat(brief: Brief, ctx: AgentContext): Promise<Proj
       structure: brief.structure,
       dig: dig ? { sampleId: dig.sampleId, style: dig.style, bpm: dig.bpm, shift: dig.shift } : undefined,
       vision: dir.art,
+      ...(brief.reference ? { reference: brief.reference } : {}),
     },
     createdAt: now,
     updatedAt: now,
@@ -279,14 +307,14 @@ export async function produceBeat(brief: Brief, ctx: AgentContext): Promise<Proj
 
   // 4. mix and master
   log('mix', 'start', ctx.render ? 'J’écoute chaque piste et je règle les niveaux…' : 'Je règle le mix selon le style…');
-  const mixed = await autoMix(project, genre, ctx, composed.patterns[0].id);
+  const mixed = await autoMix(project, genre, ctx, composed.patterns[0].id, brief.reference);
   project = mixed.project;
   log('mix', 'done', `Mix réglé (${project.tracks.length} pistes).`, mixed.lines.join('\n'));
   checkAborted(ctx.signal);
   log('master', 'start', 'Mastering…');
-  const mastered = await autoMaster(project, genre, ctx);
+  const mastered = await autoMaster(project, genre, ctx, brief.reference);
   project = mastered.project;
-  log('master', 'done', mastered.lufs !== undefined ? `Volume final ${mastered.lufs.toFixed(1)} LUFS (cible ${genre.mix.lufs}).` : 'Chaîne master réglée.', mastered.lines.join('\n'));
+  log('master', 'done', mastered.lufs !== undefined ? `Volume final ${mastered.lufs.toFixed(1)} LUFS (cible ${(mastered.target ?? genre.mix.lufs).toFixed(1)}).` : 'Chaîne master réglée.', mastered.lines.join('\n'));
 
   // 5. the listening session
   const review = reviewProject(project, { lockExpected: ['808', 'dembow'].includes(genre.bass.style), humanExpected: humanExpected(dir.feel) });
@@ -705,7 +733,7 @@ export async function reviseBeat(project: Project, instruction: string, ctx: Age
   const mixAsked = /mix|niveau|volume|[ée]quilibr/.test(t);
   const masterAsked = /master|fort|loud|puissan/.test(t);
   if (mixAsked || done.length > 0) {
-    const mixed = await autoMix(p, genre, ctx, p.patterns[0].id);
+    const mixed = await autoMix(p, genre, ctx, p.patterns[0].id, p.crew?.reference);
     p = mixed.project;
     if (mixAsked) {
       done.push('mix refait');
@@ -713,7 +741,7 @@ export async function reviseBeat(project: Project, instruction: string, ctx: Age
     }
   }
   if (masterAsked || mixAsked) {
-    const m = await autoMaster(p, genre, ctx);
+    const m = await autoMaster(p, genre, ctx, p.crew?.reference);
     p = m.project;
     done.push('master refait');
     log('master', 'done', m.lufs !== undefined ? `Master à ${m.lufs.toFixed(1)} LUFS.` : 'Master refait.', m.lines.join('\n'));

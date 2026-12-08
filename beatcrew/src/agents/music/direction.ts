@@ -9,6 +9,7 @@ import type { Rng } from '../../core/random';
 import type { ChordRhythm, GenreProfile, MelodyStyle } from '../genres';
 import { grooveFamily, type Feel, type GrooveFamily } from './groove';
 import type { TasteBias } from '../taste';
+import { referenceFor, type StyleReference } from './references';
 
 export interface Lane {
   name: string;
@@ -353,6 +354,43 @@ function planLine(form: Form): string[] {
   });
 }
 
+/**
+ * How far the energy moves between the quiet and the loud bars, as heard in the
+ * productions of the style: groove styles (afro, R&B, dancehall) keep the
+ * drums and the bass almost everywhere; hip-hop verses breathe under the hook.
+ */
+function shapeContrast(form: Form, ref: StyleReference | null): string | null {
+  if (!ref) return null;
+  const range = ref.energyRangeDb.median;
+  const parts = new Map(form.parts.map((p) => [p.id, p]));
+  if (form.id === 'pop' && range < 7.5) {
+    const intro = parts.get('intro');
+    const bridge = parts.get('bridge');
+    const outro = parts.get('outro');
+    if (intro) {
+      // a short intro that already grooves: four bars, the bass and a light kit
+      intro.bars = Math.min(intro.bars, 4);
+      intro.bass = true;
+      if (intro.drums === 'none' || intro.drums === 'intro') intro.drums = 'sparse';
+      for (const sec of form.sections) if (sec.part === 'intro') sec.bars = Math.min(sec.bars, intro.bars);
+    }
+    if (bridge) {
+      bridge.bass = true;
+      if (bridge.drums === 'none') bridge.drums = 'sparse';
+    }
+    if (outro) {
+      outro.drums = 'sparse';
+      outro.bass = true;
+    }
+    return `D’après ${ref.tracks} productions ${ref.style} écoutées, l’énergie ne bouge que d’environ ${Math.round(range)} dB d’un bout à l’autre : intro courte qui groove déjà, pont et outro qui gardent la basse et un peu de batterie.`;
+  }
+  if (form.id === 'sample' && range >= 6) {
+    for (const p of form.parts) if (p.kind === 'verse' && p.drums === 'full') p.drums = 'light';
+    return `D’après ${ref.tracks} productions ${ref.style} écoutées, les couplets respirent sous le refrain (environ ${Math.round(range)} dB d’écart) : batterie allégée dans les couplets.`;
+  }
+  return null;
+}
+
 /** Visio writes the art direction of a new beat. */
 export function planDirection(genre: GenreProfile, mood: string, rng: Rng, o: DirectionOptions): Direction {
   const lane = pickLane(genre, mood, rng, o.taste);
@@ -370,6 +408,7 @@ export function planDirection(genre: GenreProfile, mood: string, rng: Rng, o: Di
     // a melodic sample carries the music: no extra melody in the verses
     if (o.melodicSample && p.kind === 'verse') p.melody = 'none';
   }
+  const contrastNote = o.structure === 'song' ? shapeContrast(form, referenceFor(genre.id)) : null;
   const melodyStyle = lane.melodyStyle ?? genre.melody?.style ?? 'hook';
   const chordRhythm = lane.chordRhythm ?? genre.chords?.rhythm ?? 'sustain';
   const harmonicRhythm = lane.harmonicRhythm ?? 1;
@@ -384,6 +423,7 @@ export function planDirection(genre: GenreProfile, mood: string, rng: Rng, o: Di
     `Direction : ${lane.name}. Couleur ${lane.color.join(', ')}.`,
     `Signature : ${lane.signature}.`,
     `Groove appris sur ${fam.bars} mesures de vrais batteurs (${FAMILY_FR[feel.family]}) : ${Math.round(feel.pocket * 100)} % de leur placement, ${Math.round(feel.dynamics * 100)} % de leurs nuances${feel.swingUnit === 2 ? ', swing sur les croches' : ''}.`,
+    ...(contrastNote ? [contrastNote] : []),
     'Règles pour l’équipe : tout le monde suit la même grille ; notes d’accord sur les temps forts ; la mélodie reste au-dessus des accords ; la basse tombe avec le kick ; une variation toutes les 4 mesures, un fill toutes les 8 ; le refrain est la partie la plus dense.',
   ];
   const art: ArtDirection = {

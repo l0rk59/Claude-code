@@ -8,6 +8,7 @@ import { Icon } from '../Icon';
 import { grooveSummary } from '../../agents/music/groove';
 import { tasteCount } from '../../agents/taste';
 import { loadTaste, resetTaste } from '../../state/session';
+import { referencesHeard } from '../../agents/music/references';
 
 const EFFORTS: Array<{ id: Effort; label: string }> = [
   { id: 'low', label: 'Rapide' },
@@ -120,6 +121,9 @@ export function SettingsView() {
           <h3>Crédits et licences</h3>
           <p className="small muted">
             Groove des batteurs : les modèles de placement, de nuances, de grooves et de fills de Kicko sont appris sur le Groove MIDI Dataset (Magenta, Google LLC), sous licence Creative Commons Attribution 4.0 — J. Gillick, A. Roberts, J. Engel, M. Gorman, P. Bamman, « Learning to Groove with Inverse Sequence Transformations », ICML 2019 ({grooveSummary().reduce((a, f) => a + f.bars, 0)} mesures de batteurs professionnels). Aucun enregistrement n’est embarqué : seulement des statistiques.
+          </p>
+          <p className="small muted">
+            Références de mix et d’arrangement : Mixo, Masta et Visio visent les mesures (volume, punch, largeur, courbe tonale, mouvement de l’énergie) de {referencesHeard()} productions publiées par des netlabels sous licences Creative Commons sur l’Internet Archive, écoutées par l’oreille de l’équipe. Seules des statistiques par style sont embarquées : aucun son ni aucune note. Merci à leurs artistes ; la liste complète est dans le dépôt (training/CORPUS.md).
           </p>
           <p className="small muted">
             Contenu généré par IA : les beats sont composés avec l’assistance d’agents d’IA (locaux ou Claude). Chaque WAV exporté l’indique dans ses métadonnées (titre, logiciel, mention « AI-generated content »). Les sons de batterie, les instruments et les disques samplés sont synthétisés par l’app : aucun échantillon tiers à déclarer.

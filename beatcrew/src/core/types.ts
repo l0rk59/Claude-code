@@ -2,6 +2,8 @@
 // as plain JSON, so it can be saved, undone, sent to Claude and diffed.
 // Audio data (samples) is kept apart, in the sample store, by id.
 
+import type { ProductionProfile } from '../audio/dsp/listen';
+
 export type TrackKind = 'drum' | 'synth' | 'bass' | 'sampler';
 
 /** What a track does in the beat: agents and the mixer reason with it. */
@@ -187,6 +189,11 @@ export interface ChannelSettings {
   sidechain: number;
   /** chorus / stereo width 0..1 */
   chorus: number;
+  /**
+   * stereo spread 0..1: a decorrelated side signal above ~250 Hz, so a mono
+   * source opens up without losing anything when the mix is summed to mono
+   */
+  width?: number;
 }
 
 export interface Track {
@@ -270,12 +277,23 @@ export interface MasterSettings {
   /** vinyl crackle and wow 0..1 */
   lofi: number;
   eqLow: number;
+  /** peaking cut or boost around 350 Hz (mud / warmth), dB */
+  eqLowMid?: number;
+  /** peaking cut or boost around 3 kHz (presence / harshness), dB */
+  eqPresence?: number;
   eqHigh: number;
   /** limiter ceiling in dBFS */
   ceiling: number;
   /** stereo width 0..2 (1 = unchanged) */
   width: number;
+  /**
+   * what the mastering engineer aims at: streaming (dynamic, about -13 LUFS),
+   * balanced (default: loud but punchy) or loud (club / beat store level)
+   */
+  loudness?: LoudnessGoal;
 }
+
+export type LoudnessGoal = 'streaming' | 'balanced' | 'loud';
 
 export interface FxReturns {
   /** seconds */
@@ -351,6 +369,14 @@ export interface CrewMeta {
   vision?: ArtDirection;
   /** last listening session: scores 0..100 by criterion */
   review?: Record<string, number>;
+  /** the reference track the beat was made after (measurements only) */
+  reference?: ReferenceTrack;
+}
+
+/** A reference track, as the crew's ear measured it on the device: no audio, only figures. */
+export interface ReferenceTrack {
+  name: string;
+  profile: ProductionProfile;
 }
 
 export interface Project {

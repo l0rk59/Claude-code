@@ -80,12 +80,15 @@ Il y a 29 lanes réparties sur les 15 styles. Elles sont choisies selon l'ambian
 - **Le couplet laisse la place à la voix** : batterie allégée, mélodie réduite à son ossature.
 - **Transitions** : coupure sur le dernier temps avant un refrain, cymbale inversée qui gonfle dans le premier temps du refrain, impact, montée de bruit, filtre qui s'ouvre sur l'intro, fondu de sortie.
 - **Formes** : hip-hop (intro 8, refrain 8, couplet 16, refrain, couplet 16, pont 8, refrain final, outro 8), sample (intro 4, couplets de 16, refrains de 8, pont 4, outro 4), pop (intro, couplet, refrain…), club (intro 16, montée 8, drop 16, break 8, montée, drop 2, outro 16), jersey club (forme courte).
+- **Le contraste suit les vraies productions** : l'oreille a mesuré de combien l'énergie bouge entre les mesures calmes et les mesures fortes (voir §5 bis). En afro, R&B et dancehall (3 à 5 dB), le groove ne s'arrête jamais : le pont et l'outro gardent la basse et un peu de batterie. En hip-hop sur sample (7 dB), les couplets allègent la batterie pour respirer sous le refrain.
 
 ### Mix et mastering (Mixo et Masta, `mixing.ts`)
 
 - Chaque rôle a son espace : coupe-bas sur tout ce qui n'est pas kick ou basse, réverbe et délai selon le rôle, panoramique des percussions, sidechain de la basse et des nappes sur le kick selon le style.
-- Les niveaux se règlent à l'écoute (rendus par piste, mesure de la loudness) par rapport au kick.
-- Le mastering vise la loudness du style (de -13 LUFS en lo-fi à -7,5 en phonk), mesurée sur 4 mesures du refrain, avec un plafond de limiteur à -1,4 dBFS pour que la crête vraie (entre les échantillons) reste sous -1 dBTP, la recommandation des plateformes de streaming.
+- **Largeur** : le kick, la basse et la caisse claire restent au centre. Tout ce qui les entoure s'ouvre avec un réglage de largeur par piste (de 15 % sur les charleys à 80 % sur les nappes). Ce réglage ajoute un côté décorrélé au-dessus de 250 Hz, qui s'annule quand on écoute en mono : rien ne disparaît sur un téléphone ou en club.
+- Les niveaux se règlent à l'écoute (rendus par piste, mesure de la loudness) par rapport au kick. Puis Mixo compare la courbe tonale du mix à celle des productions du style. Trop de grave : la basse baisse. Trop de bas-médium (la « boue ») : les coupe-bas des claviers et des samples montent. Pas assez de présence : les aigus des mélodies s'ouvrent. Extrême aigu en excès : les charleys s'adoucissent.
+- **Mastering** : Masta compare le refrain aux références sur quatre bandes (graves, bas-médium vers 350 Hz, présence vers 3 kHz, aigus) et corrige la moitié de chaque écart, jamais plus de 3 dB. Il ajuste la largeur du master vers celle du style.
+- **Volume** : le limiteur n'a droit qu'à un budget de réduction sur les crêtes, parce que les productions écoutées gardent 9 à 11 dB entre leurs crêtes et leurs 3 secondes les plus fortes. Trois réglages : *Streaming* (vers -13 LUFS, 1,5 dB de réduction au plus), *Équilibré* (par défaut, vers -9,5 LUFS sur le refrain, 3 dB au plus) et *Fort* (la loudness du style, de -13 LUFS en lo-fi à -7 en rage, 6 dB au plus). Si le budget est atteint avant la cible, Masta s'arrête et le dit. Le plafond du limiteur est à -1,4 dBFS pour que la crête vraie reste sous -1 dBTP.
 
 ## 4. Les contrôles qualité et l'écoute A&R
 
@@ -134,6 +137,22 @@ La trap et la drill sont des musiques programmées : elles restent presque sur l
 
 En plus, **chaque coup de batterie est un peu différent** (`drums.ts` de l'audio) : quatre variantes de timbre en alternance, et trois forces de frappe (un coup doux est plus sourd et moins claquant). Sur un sample importé, chaque coup est très légèrement désaccordé et dosé.
 
+## 5 bis. L'oreille : ce que l'équipe a appris des vraies productions
+
+L'oreille (`src/audio/dsp/listen.ts`) écoute un morceau entier comme un ingénieur le ferait avec ses outils de mesure : tempo, premier temps, batterie sur la grille, swing, accords et tonalité, énergie mesure par mesure, sections, courbe tonale, largeur, volume, punch, plage de volume. Elle a écouté 527 sorties de netlabels publiées sous licences Creative Commons et en a retenu 268. Leurs médianes par style sont dans `src/agents/trained/references.json` ; les chiffres, la méthode et les crédits sont dans `training/README.md` et `training/CORPUS.md`.
+
+Ce qu'elle a appris, et que nos beats ne faisaient pas :
+
+| Mesure | Vraies productions | Nos beats avant | Nos beats après |
+|---|---|---|---|
+| Largeur stéréo (côté / centre) | 3,0 à 6,4 % | 0,2 à 1,4 % (presque mono) | 2,5 à 4,5 % |
+| Écart de courbe tonale au style (trap) | — | 3,3 dB | 2,1 dB |
+| Punch (crête / 3 s les plus fortes) | 8,9 à 11,1 dB | 4,3 à 5,6 dB | 6,1 à 9,3 dB |
+
+Le détail par style est dans `docs/EVALUATION.md`. Le punch était l'écart le plus grand. Sa cause : une saturation de master qui remontait les passages calmes de 5 dB et un mix trop chaud qui l'écrêtait. C'est corrigé. Les références sont des sorties de netlabels, moins compressées que les masters commerciaux : c'est pour cela que le volume visé reste un choix de l'utilisateur (*Streaming*, *Équilibré*, *Fort*).
+
+**Le morceau de référence.** Dans l'écran Agents, l'utilisateur peut importer un titre dont il aime le son. L'oreille le mesure sur l'appareil, et l'équipe en reprend le tempo (ou son double ou sa moitié, pour rester dans le style), la tonalité, le swing, la courbe tonale, la largeur et le punch. Aucune note ni aucun son n'en est copié, et le fichier n'est jamais envoyé.
+
 ## 6. Le son des instruments
 
 Les instruments acoustiques sont modélisés (`src/audio/dsp/instruments.ts`) plutôt que joués par des oscillateurs :
@@ -150,6 +169,10 @@ Les instruments acoustiques sont modélisés (`src/audio/dsp/instruments.ts`) pl
 | Harpe | Corde pincée au milieu, longue tenue |
 
 Chaque note est calculée une fois tous les trois demi-tons, en deux nuances, puis jouée comme un sampler (décalage maximal d'un tiers de ton). Le filtre, l'attaque, la relâche et le volume restent réglables. Les instruments sont justes à moins de 6 cents (test `modelled instruments`).
+
+**La grosse caisse.** Sa hauteur tombe sur la fondamentale en 10 à 25 ms (30 ms pour une 808) : l'attaque claque et le grave arrive avec elle. Avant, la chute durait 30 à 60 ms ; l'oreille l'a repérée, parce que le grave arrivait avec 70 ms de retard, ce qui donnait un kick mou, presque « laser ».
+
+**La saturation du master** est une saturation de bande : elle garde le gain des passages calmes et n'arrondit que les crêtes (environ 1 dB à -6 dBFS). L'ancienne courbe montait les passages calmes de 5 dB et plafonnait les crêtes : c'était un compresseur caché, et la première cause du manque de punch. De plus, Mixo règle maintenant les faders pour que le mix culmine à -6 dBFS à l'entrée du master (gain staging).
 
 ## 7. Les métiers et les agents
 
@@ -172,6 +195,7 @@ Chaque note est calculée une fois tous les trois demi-tons, en deux nuances, pu
 - Écrire des paroles ou chanter.
 - Imiter un artiste nommé (aucun « type beat » au nom d'un artiste n'est produit : voir `docs/JURIDIQUE.md`).
 - Séparer les pistes d'un morceau existant (stems) ou jouer des plugins VST.
+- Reproduire un morceau de référence : l'équipe n'en reprend que des mesures (tempo, tonalité, swing, couleur du mix), jamais ses notes ni ses sons.
 
 ## 9. Vos goûts
 

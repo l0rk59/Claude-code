@@ -32,6 +32,26 @@ Test d'endurance (`tests` et balayage de 240 briefs : 15 styles × 8 combinaison
 
 À cela s'ajoutent des améliorations que ces chiffres ne mesurent pas : quatre variantes de timbre et trois forces de frappe pour chaque coup de batterie, instruments modélisés (piano, piano électrique, cloches, guitare, harpe, mallets), nappes et cordes qui tiennent leurs accords au lieu d'être grattées.
 
+## Le son face à de vraies productions
+
+L'oreille de l'équipe (`src/audio/dsp/listen.ts`) mesure nos démos et 268 productions de netlabels sous licences Creative Commons (`training/CORPUS.md`) de la même façon. Comparaison des six mêmes démos (mêmes styles, mêmes graines) avant cette version et après. La référence est la médiane des productions du style (hip-hop pour le boom bap, trap pour la drill).
+
+| Style | Largeur stéréo (réf. / avant / après) | Punch, crête / 3 s les plus fortes (réf. / avant / après) | Écart de courbe tonale (avant → après) | Volume intégré (réf. / avant / après) |
+|---|---|---|---|---|
+| Trap | 6,4 % / 1,0 % / 3,8 % | 8,9 / 4,9 / 7,7 dB | 3,3 → 2,1 dB | -10,1 / -8,8 / -10,7 LUFS |
+| Drill | 6,4 % / 1,4 % / 3,4 % | 8,9 / 4,7 / 8,6 dB | 2,3 → 2,1 dB | -10,1 / -8,4 / -11,6 LUFS |
+| Boom bap | 6,1 % / 0,2 % / 3,6 % | 9,8 / 4,8 / 6,3 dB | 1,8 → 1,9 dB | -12,0 / -9,6 / -9,9 LUFS |
+| R&B | 4,7 % / 0,2 % / 2,5 % | 11,1 / 5,6 / 9,3 dB | 2,7 → 3,1 dB | -13,9 / -10,3 / -12,5 LUFS |
+| Afrobeats | 5,9 % / 1,1 % / 4,5 % | 9,4 / 4,9 / 8,9 dB | 2,4 → 3,5 dB | -10,9 / -10,0 / -11,8 LUFS |
+| House | 3,0 % / 0,4 % / 4,0 % | 10,6 / 4,3 / 6,1 dB | 1,9 → 2,0 dB | -12,1 / -8,6 / -10,4 LUFS |
+
+Lecture :
+
+- **Largeur** : nos beats étaient presque mono ; ils sont 3 à 18 fois plus larges, à la moitié ou aux deux tiers des références (la house les dépasse).
+- **Punch** : il a presque doublé partout. La cause principale était une « saturation » de master qui remontait les passages calmes de 5 dB (un compresseur caché) et un mix trop chaud qui l'écrêtait. Trap, drill, R&B et afro sont maintenant dans la plage des références ; boom bap et house restent en dessous (glue et saturation des fûts propres au style).
+- **Courbe tonale** : meilleure en trap. En R&B et en afro, le grave reste trop fort (+3,6 dB) : la basse de ces styles est une 808 presque pure, quand les vraies productions ont une basse plus riche en médium. C'est un défaut de son de l'instrument, pas du mix (voir la palette sonore).
+- **Volume** : plus bas de 1 à 2 dB en mode *Équilibré*, au profit du punch ; le mode *Fort* garde l'ancien niveau.
+
 ## Reproduire
 
 ```bash
@@ -45,6 +65,14 @@ npx jiti scripts/eval/compare.ts /tmp/avant.json /tmp/apres.json
 ```
 
 `dump.ts` appelle `produceBeat` pour chaque style et chaque graine ; `compare.ts` passe chaque morceau dans `reviewPattern`, `scoreMelody` et `collectEvents` et imprime le tableau.
+
+Pour le son face aux vraies productions (Chromium et ffmpeg nécessaires) :
+
+```bash
+npm run build
+node scripts/eval/demos.mjs dist /tmp/demos apres trap:11 boombap:7:on drill:3 rnb:9 afrobeats:5 house:4
+npx jiti scripts/eval/compare-refs.ts src/agents/trained/references.json /tmp/demos avant apres
+```
 
 ## Limites
 

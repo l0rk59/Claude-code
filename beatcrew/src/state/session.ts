@@ -17,6 +17,7 @@ import { unpackProject } from './files';
 import { DEMO } from '../platform';
 import { loadSecretKey } from './settings';
 import { initSecureStore } from '../platform';
+import { describeReference } from '../audio/reference';
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 const savedSampleVersions = new Map<string, number>();
@@ -251,6 +252,7 @@ export async function generateBeat(brief: Brief, autoplay = true): Promise<void>
       const c = getCrew(ctx);
       await c.ask(
         `Brief de l'utilisateur : style ${brief.genre}, ambiance ${brief.mood}, ${brief.structure === 'song' ? 'morceau complet' : 'boucle'}, énergie ${Math.round(brief.energy * 100)} %, complexité ${Math.round(brief.complexity * 100)} %${brief.prompt ? `. Sa demande : « ${brief.prompt} »` : ''}.\n` +
+          (brief.reference ? `Morceau de référence mesuré sur l'appareil (« ${brief.reference.name} ») : ${describeReference(brief.reference)}. Vise sa couleur et son énergie sans rien copier.\n` : '') +
           'La première version a été faite par les moteurs locaux de l’équipe (ci-dessous). Fais-en un beat qui colle parfaitement au brief : réécris ce qui est faible (mélodie et batterie en priorité), délègue aux spécialistes quand il faut du savoir-faire, garde ce qui marche, vérifie le mix à l’écoute. Termine par un résumé court.',
       );
     } else if (autoplay) {

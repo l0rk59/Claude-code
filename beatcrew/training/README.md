@@ -40,6 +40,48 @@ Résultat de l'apprentissage :
 
 Le fichier produit (`src/agents/trained/grooves.json`, environ 110 Ko) ne contient que ces statistiques et ces motifs, avec la source, la licence et le crédit. L'attribution est affichée dans l'app (Réglages → Crédits et licences).
 
+## L'oreille et les références de production
+
+L'oreille de l'équipe (`src/audio/dsp/listen.ts`) écoute un morceau entier et en sort un profil :
+
+- tempo au centième (grille ajustée sur tout le morceau) ;
+- premier temps (kick, caisse claire sur le contretemps, changements d'accords sur la barre de mesure) ;
+- batterie sur la grille des doubles croches, swing ;
+- accords mesure par mesure (pics tonaux du spectre, gabarits comparés par cosinus) et tonalité ;
+- énergie de chaque mesure et débuts de sections ;
+- courbe tonale en tiers d'octave, largeur stéréo, volume, punch (crête / 3 s les plus fortes) et plage de volume (LRA).
+
+`tests/listen.test.ts` la vérifie sur des morceaux synthétiques : tempo, motif de batterie, swing de 62 %, accords et tonalité, intro calme puis beat complet, mono ou large.
+
+Elle a écouté des sorties de netlabels sous licences Creative Commons, publiées sur l'Internet Archive. Seules des mesures sont gardées ; le cadre légal est expliqué dans `docs/JURIDIQUE.md` (§1 bis) et les crédits sont dans `CORPUS.md`.
+
+```bash
+# 30 morceaux par style, 4 processus ; reprend là où il s'est arrêté
+for w in 0 1 2 3; do npx jiti training/listen-corpus.ts /tmp/corpus 30 $w 4 & done; wait
+# réécouter les mêmes morceaux après une amélioration de l'oreille
+for w in 0 1 2 3; do npx jiti training/listen-corpus.ts /tmp/corpus2 --relisten /tmp/corpus $w 4 & done; wait
+# médianes et quartiles par style, et les crédits
+npx jiti training/train-references.ts /tmp/corpus2 src/agents/trained/references.json training/CORPUS.md
+```
+
+Le script ne garde que les sorties de netlabels (les envois de la communauté peuvent être des titres commerciaux mal étiquetés), écarte la parole et les morceaux sans pulsation régulière dans la plage de tempo du style (`corpus-rules.ts`), et efface chaque fichier audio après l'analyse.
+
+Résultat : 268 productions retenues sur 527 analysées.
+
+| Style | Morceaux | Tempo | Volume | Punch | Plage de volume | Largeur | Pente tonale | Énergie (10e-90e centile) |
+|---|---|---|---|---|---|---|---|---|
+| hip-hop | 62 | 96 BPM | -12,0 LUFS | 9,8 dB | 5,1 LU | 6,1 % | -2,65 dB/oct | 6,8 dB |
+| drum and bass | 30 | 172 BPM | -12,2 LUFS | 9,3 dB | 6,4 LU | 5,1 % | -2,00 dB/oct | 9,0 dB |
+| UK garage | 30 | 134 BPM | -12,2 LUFS | 9,5 dB | 6,6 LU | 4,8 % | -2,10 dB/oct | 8,7 dB |
+| lo-fi / trip-hop | 30 | 80 BPM | -12,1 LUFS | 9,3 dB | 5,2 LU | 8,6 % | -2,77 dB/oct | 5,6 dB |
+| trap | 30 | 132 BPM | -10,1 LUFS | 8,9 dB | 7,4 LU | 6,4 % | -1,74 dB/oct | 11,3 dB |
+| house | 30 | 125 BPM | -12,1 LUFS | 10,6 dB | 5,9 LU | 3,0 % | -3,00 dB/oct | 7,2 dB |
+| R&B / soul | 25 | 104 BPM | -13,9 LUFS | 11,1 dB | 4,7 LU | 4,7 % | -2,71 dB/oct | 5,1 dB |
+| dancehall / reggae | 19 | 90 BPM | -10,7 LUFS | 9,6 dB | 5,5 LU | 2,4 % | -1,92 dB/oct | 5,5 dB |
+| afro | 12 | 118 BPM | -10,9 LUFS | 9,4 dB | 3,7 LU | 5,9 % | -2,38 dB/oct | 2,8 dB |
+
+La largeur est l'énergie du côté (L−R) rapportée au centre (L+R). Le punch est l'écart entre la crête et les 3 secondes les plus fortes. Ce sont des sorties de netlabels, moins fortes que les masters commerciaux : Masta en tient compte (voir `docs/DIRECTION-ARTISTIQUE.md`, mix et mastering).
+
 ## Ce qui n'est pas entraîné, et pourquoi
 
 - **Les grilles d'accords** sont écrites à la main à partir de la théorie : le plus grand jeu de données de grilles (Chordonomicon) est sous licence non commerciale.

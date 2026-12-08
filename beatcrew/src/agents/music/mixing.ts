@@ -1,28 +1,32 @@
 // The mix engineer and the mastering engineer. Both start from rules of the
 // style, then listen (offline renders) and correct with measurements.
 
-import type { ChannelSettings, MasterSettings, Project, TrackRole } from '../../core/types';
+import type { ChannelSettings, LoudnessGoal, MasterSettings, Project, TrackRole } from '../../core/types';
 import { measureLoudness, spectralBalance } from '../../audio/dsp/analysis';
+import { stereoWidth, tonalBalance } from '../../audio/dsp/listen';
 import type { GenreProfile } from '../genres';
-import { checkAborted, type AgentContext } from '../types';
+import { referenceFor, referenceFromTrack, type StyleReference } from './references';
+import { checkAborted, type AgentContext, type ReferenceTrack } from '../types';
 
+// width: mono-safe spread above 250 Hz. Kick, bass and snare stay in the centre;
+// what surrounds them opens up, as in the productions the crew listened to
 const ROLE_RULES: Record<TrackRole, Partial<ChannelSettings>> = {
   kick: { lowCut: 25, eqLow: 1, comp: 0.25 },
-  snare: { lowCut: 90, reverb: 0.16, comp: 0.2, eqHigh: 1 },
-  clap: { lowCut: 160, reverb: 0.2 },
-  hat: { lowCut: 380, reverb: 0.04, eqHigh: 1.5 },
-  openhat: { lowCut: 320, reverb: 0.06 },
-  perc: { lowCut: 200, reverb: 0.12 },
-  cymbal: { lowCut: 400, reverb: 0.1 },
-  fx: { reverb: 0.3 },
+  snare: { lowCut: 90, reverb: 0.18, comp: 0.2, eqHigh: 1 },
+  clap: { lowCut: 160, reverb: 0.24, width: 0.25 },
+  hat: { lowCut: 380, reverb: 0.05, eqHigh: 1.5, width: 0.3 },
+  openhat: { lowCut: 320, reverb: 0.08, width: 0.4 },
+  perc: { lowCut: 200, reverb: 0.15, width: 0.45 },
+  cymbal: { lowCut: 400, reverb: 0.12, width: 0.6 },
+  fx: { reverb: 0.35, width: 0.7 },
   bass: { lowCut: 22, comp: 0.2 },
-  chords: { lowCut: 170, reverb: 0.22, eqLow: -2, chorus: 0.15 },
-  melody: { lowCut: 220, reverb: 0.24 },
-  counter: { lowCut: 250, reverb: 0.35 },
-  pad: { lowCut: 200, reverb: 0.4, chorus: 0.35, eqLow: -3 },
-  arp: { lowCut: 250, reverb: 0.2, delay: 0.18 },
-  sample: { lowCut: 110, reverb: 0.06, eqLow: -1.5 },
-  chops: { lowCut: 110, reverb: 0.06, eqLow: -1.5 },
+  chords: { lowCut: 170, reverb: 0.28, eqLow: -2, chorus: 0.15, width: 0.5 },
+  melody: { lowCut: 220, reverb: 0.3, width: 0.25 },
+  counter: { lowCut: 250, reverb: 0.42, width: 0.6 },
+  pad: { lowCut: 200, reverb: 0.48, chorus: 0.35, eqLow: -3, width: 0.8 },
+  arp: { lowCut: 250, reverb: 0.25, delay: 0.18, width: 0.55 },
+  sample: { lowCut: 110, reverb: 0.08, eqLow: -1.5, width: 0.45 },
+  chops: { lowCut: 110, reverb: 0.08, eqLow: -1.5, width: 0.4 },
 };
 
 /** Loudness of each role relative to the kick, in LU. */
@@ -80,6 +84,7 @@ export function ruleMix(project: Project, genre: GenreProfile): Project {
       reverb: 0,
       delay: 0,
       chorus: 0,
+      width: 0,
       comp: 0,
       drive: 0,
       sidechain: 0,
@@ -107,7 +112,7 @@ export interface MixReport {
 }
 
 /** Rules, then levels from what each track actually sounds like. */
-export async function autoMix(project: Project, genre: GenreProfile, ctx: AgentContext, patternId?: string): Promise<MixReport> {
+export async function autoMix(project: Project, genre: GenreProfile, ctx: AgentContext, patternId?: string, reference?: ReferenceTrack): Promise<MixReport> {
   let p = ruleMix(project, genre);
   const lines: string[] = ['EQ, panoramique, envois et sidechain réglés pour le style.'];
   const pattern = p.patterns.find((x) => x.id === patternId) ?? p.patterns[0];
@@ -130,29 +135,103 @@ export async function autoMix(project: Project, genre: GenreProfile, ctx: AgentC
   if (loud.size === 0) return { project: p, lines };
   const kick = p.tracks.find((t) => t.role === 'kick' && loud.has(t.id));
   const refId = kick?.id ?? [...loud.entries()].sort((a, b) => b[1] - a[1])[0][0];
-  const ref = loud.get(refId)!;
+  const anchor = loud.get(refId)!;
   // the kick sits at -6 dB: the mix keeps headroom for the master chain
   const refFader = -6;
   const tracks = p.tracks.map((t) => {
     const l = loud.get(t.id);
     if (l === undefined) return t;
     const target = targetFor(t.role, genre);
-    const fader = Math.max(-30, Math.min(6, refFader + target - (l - ref)));
+    const fader = Math.max(-30, Math.min(6, refFader + target - (l - anchor)));
     lines.push(`${t.name} : ${l.toFixed(1)} LUFS seul → fader ${fader >= 0 ? '+' : ''}${fader.toFixed(1)} dB`);
     return { ...t, mixer: { ...t.mixer, volume: Math.round(fader * 10) / 10 } };
   });
   p = { ...p, tracks };
+  // then the whole mix against the references: the faders and filters that cause a gap move
+  const ref = reference ? referenceFromTrack(reference) : referenceFor(genre.id);
+  if (ref) {
+    checkAborted(ctx.signal);
+    const audio = await ctx.render!(p, { mode: 'pattern', patternId: pattern.id, loops: 1, toStep: span, neutralMaster: true, sampleRate: 22050, tail: 0.3 });
+    const tone = tonalBalance(audio);
+    const gap = toneGaps(tone.db, tone.bands, ref);
+    const moved = balanceAgainstReference(p, gap);
+    p = moved.project;
+    if (moved.lines.length) lines.push(`Comparé aux références (${ref.tracks > 1 ? `${ref.tracks} productions ${ref.style}` : ref.style}) :`, ...moved.lines);
+  }
+  // gain staging: the whole mix peaks at -6 dBFS into the master bus, so the glue
+  // and the saturation work on a sane level and the limiter keeps the transients
+  checkAborted(ctx.signal);
+  const bus = await ctx.render!(p, { mode: 'pattern', patternId: pattern.id, loops: 1, toStep: span, neutralMaster: true, sampleRate: 22050, tail: 0.3 });
+  const peak = measureLoudness(bus).peakDb;
+  if (peak > -60) {
+    const trim = Math.round(Math.max(-24, Math.min(12, BUS_PEAK - peak)) * 10) / 10;
+    if (Math.abs(trim) >= 0.5) {
+      p = { ...p, tracks: p.tracks.map((t) => (t.mixer.volume <= -59 ? t : { ...t, mixer: { ...t.mixer, volume: Math.round(Math.max(-40, Math.min(6, t.mixer.volume + trim)) * 10) / 10 } })) };
+      lines.push(`Gain staging : le mix culminait à ${peak >= 0 ? '+' : ''}${peak.toFixed(1)} dBFS à l’entrée du master → tous les faders ${trim > 0 ? '+' : ''}${trim.toFixed(1)} dB (crête à ${BUS_PEAK} dBFS : de la place pour la glue, la saturation et le limiteur).`);
+    }
+  }
   return { project: p, lines };
+}
+
+/** Where the mix peaks at the master's input, dBFS. */
+const BUS_PEAK = -6;
+
+/** Gaps of a tonal balance against a reference (ours minus theirs, dB), the body of the mix as anchor. */
+export function toneGaps(ours: number[], bands: number[], ref: StyleReference): { sub: number; lowMid: number; presence: number; high: number } {
+  const diff = ours.map((x, i) => x - ref.spectrum.db[i]);
+  const mean = (lo: number, hi: number) => {
+    const xs = diff.filter((_, i) => bands[i] >= lo && bands[i] <= hi);
+    return xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
+  };
+  const body = mean(125, 1600);
+  return { sub: mean(40, 100) - body, lowMid: mean(200, 500) - body, presence: mean(2000, 5000) - body, high: mean(6300, 10000) - body };
+}
+
+/** What a mix engineer does about each gap: the 808 level, the low cut of the keys, the top of the leads and hats. */
+export function balanceAgainstReference(p: Project, gap: { sub: number; lowMid: number; presence: number; high: number }): { project: Project; lines: string[] } {
+  const lines: string[] = [];
+  const r1 = (x: number) => Math.round(x * 10) / 10;
+  const tracks = p.tracks.map((t) => {
+    const m = { ...t.mixer };
+    if (t.role === 'bass' && Math.abs(gap.sub) > 1.5) m.volume = r1(m.volume - (gap.sub > 0 ? Math.min(4.5, gap.sub * 0.7) : -Math.min(2, -gap.sub * 0.5)));
+    if (['chords', 'pad', 'sample', 'chops', 'counter'].includes(t.role) && gap.lowMid > 1.5) m.lowCut = Math.round(Math.min(320, m.lowCut * (1 + 0.15 * Math.min(4, gap.lowMid))));
+    if (['melody', 'counter', 'arp', 'chords'].includes(t.role) && Math.abs(gap.presence) > 1.5) m.eqHigh = r1(Math.max(-3, Math.min(3, m.eqHigh - Math.sign(gap.presence) * Math.min(2, Math.abs(gap.presence) * 0.5))));
+    if (['hat', 'openhat', 'cymbal'].includes(t.role) && Math.abs(gap.high) > 2) m.eqHigh = r1(Math.max(-4, Math.min(4, m.eqHigh - Math.sign(gap.high) * Math.min(2, Math.abs(gap.high) * 0.5))));
+    return { ...t, mixer: m };
+  });
+  const fmt = (x: number) => `${x > 0 ? '+' : ''}${x.toFixed(1)} dB`;
+  if (Math.abs(gap.sub) > 1.5) lines.push(`grave ${fmt(gap.sub)} → basse ${gap.sub > 0 ? 'baissée' : 'remontée'}`);
+  if (gap.lowMid > 1.5) lines.push(`bas-médium ${fmt(gap.lowMid)} (boue) → coupe-bas des claviers et samples remontés`);
+  if (Math.abs(gap.presence) > 1.5) lines.push(`présence ${fmt(gap.presence)} → aigus des mélodies ${gap.presence > 0 ? 'adoucis' : 'ouverts'}`);
+  if (Math.abs(gap.high) > 2) lines.push(`extrême aigu ${fmt(gap.high)} → charleys ${gap.high > 0 ? 'adoucis' : 'éclaircis'}`);
+  return { project: { ...p, tracks }, lines };
 }
 
 export interface MasterReport {
   project: Project;
   lines: string[];
   lufs?: number;
+  /** the loudness aimed at (the style's, held back to keep the punch) */
+  target?: number;
+}
+
+/** Master EQ moves (dB) that bring a tonal balance towards the style's reference, gently. */
+export function matchTone(ours: number[], bands: number[], ref: StyleReference, lofi: boolean): { eqLow: number; eqLowMid: number; eqPresence: number; eqHigh: number } {
+  const diff = ref.spectrum.db.map((x, i) => x - ours[i]);
+  const mean = (lo: number, hi: number) => {
+    const xs = diff.filter((_, i) => bands[i] >= lo && bands[i] <= hi);
+    return xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
+  };
+  // the body of the mix (125 Hz - 1.6 kHz) is the anchor; half of each gap is corrected
+  const body = mean(125, 1600);
+  const move = (lo: number, hi: number, limit: number) => Math.round(Math.max(-limit, Math.min(limit, 0.5 * (mean(lo, hi) - body))) * 10) / 10;
+  const eqHigh = move(6300, 10000, 3);
+  return { eqLow: move(40, 100, 3), eqLowMid: move(200, 500, 3), eqPresence: move(2000, 5000, 2.5), eqHigh: lofi ? Math.min(0, eqHigh) : eqHigh };
 }
 
 /** Sets the master chain and drives the limiter to the style's loudness. */
-export async function autoMaster(project: Project, genre: GenreProfile, ctx: AgentContext): Promise<MasterReport> {
+export async function autoMaster(project: Project, genre: GenreProfile, ctx: AgentContext, reference?: ReferenceTrack): Promise<MasterReport> {
+  const ref = reference ? referenceFromTrack(reference) : referenceFor(genre.id);
   const master: MasterSettings = {
     ...project.master,
     glue: genre.mix.glue,
@@ -163,6 +242,8 @@ export async function autoMaster(project: Project, genre: GenreProfile, ctx: Age
     width: genre.id === 'lofi' || genre.id === 'boombap' ? 0.95 : ['house', 'dnb', 'ukg', 'amapiano'].includes(genre.id) ? 1.15 : 1.05,
     drive: 0,
     eqLow: 0,
+    eqLowMid: 0,
+    eqPresence: 0,
     eqHigh: 0,
     volume: 0,
   };
@@ -175,26 +256,67 @@ export async function autoMaster(project: Project, genre: GenreProfile, ctx: Age
   const toStep = Math.min(hook?.length ?? 64, 64);
   const measure = async () => {
     const audio = await ctx.render!(p, { mode: 'pattern', patternId, loops: 1, sampleRate: 22050, tail: 0.3, toStep });
-    return { loud: measureLoudness(audio), balance: spectralBalance(audio, 80) };
+    return { loud: measureLoudness(audio), balance: spectralBalance(audio, 80), tone: tonalBalance(audio), stereo: stereoWidth(audio) };
   };
   checkAborted(ctx.signal);
   let m = await measure();
-  const target = genre.mix.lufs;
-  lines.push(`Écoute avant mastering : ${m.loud.lufs.toFixed(1)} LUFS, crête ${m.loud.truePeakDb.toFixed(1)} dBTP.`);
-  // tone: tame or lift the extremes
-  const lowShare = m.balance.sub + m.balance.low;
-  if (lowShare > 0.72) master.eqLow = -1.5;
-  else if (lowShare < 0.35) master.eqLow = 1.5;
-  if (m.balance.high + m.balance.air < 0.04 && genre.id !== 'lofi') master.eqHigh = 1.5;
-  else if (m.balance.high + m.balance.air > 0.3) master.eqHigh = -1;
-  for (let i = 0; i < 4; i++) {
-    const delta = target - m.loud.lufs;
-    if (Math.abs(delta) < 0.4) break;
-    master.drive = Math.round(Math.max(-20, Math.min(16, master.drive + delta * (i === 0 ? 1 : 0.85))) * 10) / 10;
+  lines.push(`Écoute avant mastering : ${m.loud.lufs.toFixed(1)} LUFS, crête ${m.loud.truePeakDb.toFixed(1)} dBTP, largeur ${(m.stereo.width * 100).toFixed(1)} %.`);
+  if (ref) {
+    // tone and width from the productions the crew listened to
+    const eq = matchTone(m.tone.db, m.tone.bands, ref, master.lofi > 0.3);
+    Object.assign(master, eq);
+    const want = ref.width.median;
+    master.width = Math.round(Math.max(0.9, Math.min(1.45, master.width * Math.sqrt(want / Math.max(m.stereo.width, 1e-4)))) * 100) / 100;
+    lines.push(
+      `${ref.tracks > 1 ? `Comparé à ${ref.tracks} productions ${ref.style} écoutées` : `Comparé à ta référence ${ref.style}`} : EQ bas ${fmtDb(eq.eqLow)}, bas-médium ${fmtDb(eq.eqLowMid)}, présence ${fmtDb(eq.eqPresence)}, aigus ${fmtDb(eq.eqHigh)} ; largeur ×${master.width} (référence ${(want * 100).toFixed(1)} %).`,
+    );
+  } else {
+    // tone: tame or lift the extremes
+    const lowShare = m.balance.sub + m.balance.low;
+    if (lowShare > 0.72) master.eqLow = -1.5;
+    else if (lowShare < 0.35) master.eqLow = 1.5;
+    if (m.balance.high + m.balance.air < 0.04 && genre.id !== 'lofi') master.eqHigh = 1.5;
+    else if (m.balance.high + m.balance.air > 0.3) master.eqHigh = -1;
+  }
+  // loud, but never at the cost of the punch: the limiter may only shave a few dB
+  // off the peaks (the productions the crew listened to keep 9-10 dB between
+  // their peaks and their loudest moments)
+  const goal = master.loudness ?? 'balanced';
+  const budget = LIMITER_BUDGET[goal];
+  const target = goal === 'streaming' ? Math.min(genre.mix.lufs, -13) : goal === 'balanced' ? Math.min(genre.mix.lufs, -9.5) : genre.mix.lufs;
+  // where the peaks and the loudness sit before the limiter: measured 12 dB under it
+  p = { ...p, master: { ...master, drive: -12 } };
+  checkAborted(ctx.signal);
+  const probe = await measure();
+  const peakPre = probe.loud.truePeakDb + 12;
+  const lufsPre = probe.loud.lufs + 12;
+  // the limiter starts 2 dB under the ceiling; it may take `budget` dB off the highest peaks
+  const maxDrive = Math.round(Math.max(-12, master.ceiling - 2 + budget - peakPre) * 10) / 10;
+  const aim = Math.min(target, lufsPre + maxDrive);
+  master.drive = Math.round(Math.max(-20, Math.min(maxDrive, aim - lufsPre)) * 10) / 10;
+  p = { ...p, master: { ...master } };
+  checkAborted(ctx.signal);
+  m = await measure();
+  for (let i = 0; i < 3; i++) {
+    const delta = aim - m.loud.lufs;
+    if (Math.abs(delta) < 0.4 || (delta > 0 && master.drive >= maxDrive)) break;
+    master.drive = Math.round(Math.max(-20, Math.min(maxDrive, master.drive + delta * 0.85)) * 10) / 10;
     p = { ...p, master: { ...master } };
     checkAborted(ctx.signal);
     m = await measure();
   }
-  lines.push(`Après : ${m.loud.lufs.toFixed(1)} LUFS (cible ${target}), crête ${m.loud.truePeakDb.toFixed(1)} dBTP, gain dans le limiteur ${master.drive >= 0 ? '+' : ''}${master.drive.toFixed(1)} dB.`);
-  return { project: { ...p, master: { ...master } }, lines, lufs: m.loud.lufs };
+  const psr = m.loud.truePeakDb - m.loud.shortTermMax;
+  if (aim < target - 0.4) lines.push(`Je m’arrête à ${aim.toFixed(1)} LUFS au lieu de ${target.toFixed(1)} : plus fort, le limiteur écraserait le punch (${budget} dB de réduction au plus en mode ${GOAL_FR[goal]}).`);
+  lines.push(
+    `Après : ${m.loud.lufs.toFixed(1)} LUFS (cible ${target.toFixed(1)}), crête ${m.loud.truePeakDb.toFixed(1)} dBTP, punch (crête / 3 s les plus forts) ${psr.toFixed(1)} dB, largeur ${(m.stereo.width * 100).toFixed(1)} %, gain dans le limiteur ${master.drive >= 0 ? '+' : ''}${master.drive.toFixed(1)} dB.`,
+  );
+  return { project: { ...p, master: { ...master } }, lines, lufs: m.loud.lufs, target: aim };
+}
+
+/** dB the limiter may take off the peaks, per loudness goal. */
+const LIMITER_BUDGET: Record<LoudnessGoal, number> = { streaming: 1.5, balanced: 3, loud: 6 };
+const GOAL_FR: Record<LoudnessGoal, string> = { streaming: 'streaming', balanced: 'équilibré', loud: 'fort' };
+
+function fmtDb(x: number): string {
+  return `${x > 0 ? '+' : ''}${x.toFixed(1)} dB`;
 }

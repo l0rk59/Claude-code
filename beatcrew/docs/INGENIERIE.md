@@ -17,12 +17,13 @@ Ce document décrit les pratiques d'ingénierie du projet, telles qu'une équipe
 | Niveau | Où | Ce qui est vérifié |
 |---|---|---|
 | Unitaires DSP | `tests/dsp.test.ts` | Filtres, synthèse de batterie, analyse (tempo, tonalité, LUFS), WAV (avec métadonnées), MIDI |
-| Agents | `tests/agents.test.ts` | Les 15 styles produisent un morceau valide (notes, parties, sections), revues ≥ 75 en harmonie et ≥ 50 en arrangement, révisions, digger, qualité des grilles (2 000 accords) |
+| Agents | `tests/agents.test.ts` | Les 15 styles produisent un morceau valide (notes, parties, sections), revues ≥ 75 en harmonie et ≥ 50 en arrangement, révisions, digger, qualité des grilles (2 000 accords), morceau de référence (tempo, tonalité, swing repris ; réglages manuels respectés) |
 | Musique | `tests/music.test.ts` | Modèles de groove appris, fiche DA, formes de morceaux, cohérence mélodie / accords (> 90 % de notes d'accord sur les temps forts, < 2 % de frottements), registre du contre-chant, turnaround, round-robin, swing en croches, fondu, justesse des instruments modélisés (< 6 cents) |
 | Claude | `tests/claude-tools.test.ts`, `tests/claude-crew.test.ts` | Outils sur le projet, boucle de l'agent avec un client simulé (délégation, réflexion, erreurs) |
-| Navigateur | `e2e/smoke.mjs` | Dans Chromium : génération par l'interface, lecture, rendu audio des 15 styles, révision, digger, édition, annulation, mode morceau, aucune erreur console, captures desktop et mobile |
+| Oreille | `tests/listen.test.ts` | Sur des morceaux synthétiques : tempo, motif de batterie et densités, swing de 62 %, accords et tonalité, sections (intro calme puis beat), largeur stéréo, punch et plage de volume |
+| Navigateur | `e2e/smoke.mjs` | Dans Chromium : génération par l'interface, morceau de référence importé et analysé dans un worker puis suivi par l'équipe, lecture, rendu audio des 15 styles, révision, digger, édition, annulation, mode morceau, aucune erreur console, captures desktop et mobile |
 
-`npm test` (86 tests, 4 s) et `npm run e2e` tournent dans le CI à chaque push.
+`npm test` (96 tests) et `npm run e2e` tournent dans le CI à chaque push. `npm run typecheck` vérifie aussi les scripts d'entraînement et d'évaluation (`tsconfig.scripts.json`).
 
 ### Le banc d'évaluation musicale
 
@@ -103,6 +104,7 @@ Aucune collecte : pas de compte, pas de télémétrie. Le mode Claude envoie les
 - **Entraînement reproductible** : `training/fetch-gmd.sh` puis `node training/train-grooves.mjs` → `src/agents/trained/grooves.json` (source, licence et crédit inclus dans le fichier).
 - **Validation** : `tests/music.test.ts` vérifie la présence et la forme des modèles et ce qu'ils ont appris (accents du backbeat, ghost notes).
 - **Évaluation** : le banc d'évaluation mesure l'effet sur la musique produite.
+- **Références de production** : `training/listen-corpus.ts` écoute des sorties de netlabels sous licences Creative Commons (téléchargement partiel, analyse, suppression de l'audio), `training/train-references.ts` en tire les médianes par style → `src/agents/trained/references.json` (12 Ko) et les crédits → `training/CORPUS.md`. Les règles de tri (netlabels seulement, pas de parole, pulsation régulière dans la plage du style) sont dans `training/corpus-rules.ts`. Une amélioration de l'oreille se propage avec `--relisten` : les mêmes morceaux sont réécoutés.
 
 À faire : version du modèle dans le fichier, comparaison automatique entre deux entraînements, nouvelles données sous licence claire (enregistrements de batteurs commandés, contributions d'utilisateurs avec consentement explicite).
 
@@ -110,8 +112,8 @@ Aucune collecte : pas de compte, pas de télémétrie. Le mode Claude envoie les
 
 | Horizon | Musique | Produit | Technique |
 |---|---|---|---|
-| Court terme | Étendre l'apprentissage des goûts (fait : lanes, instruments, tempo) à la densité et à l'énergie ; « refais seulement le refrain » | Bouton « Signaler » sur le texte de Claude ; fiche de métadonnées et préréglage de master « streaming » ; extraits de 30 s | Filigrane audio + C2PA ; clé Android dans le Keystore ; CSP ; signature Windows |
-| Moyen terme | Plus de lanes par style ; topline vocale assistée ; comparaison avec une référence importée | Packs payants (lanes, instruments) ; mode éducation | AudioWorklet ; rendu en Web Worker ; tests sur appareils ; iOS |
+| Court terme | Étendre l'apprentissage des goûts (fait : lanes, instruments, tempo) à la densité et à l'énergie ; « refais seulement le refrain » ; voix stéréo (unisson désaccordé) pour les nappes | Bouton « Signaler » sur le texte de Claude ; fiche de métadonnées ; extraits de 30 s | Filigrane audio + C2PA ; clé Android dans le Keystore ; CSP ; signature Windows |
+| Moyen terme | Plus de lanes par style ; topline vocale assistée ; la référence importée guide aussi l'arrangement (sections, énergie) | Packs payants (lanes, instruments) ; mode éducation | AudioWorklet ; rendu en Web Worker ; tests sur appareils ; iOS |
 | Long terme | Modèles mélodiques entraînés sur des données sous licence | Collaboration en temps réel, synchronisation | Séparation de stems locale (ONNX) sur PC ; version plugin VST3 / AU |
 
 ## 11. Risques techniques

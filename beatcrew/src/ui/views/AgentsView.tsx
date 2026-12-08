@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { GENRES, MOODS } from '../../agents/genres';
 import { CREW, type AgentEvent, type AgentId, type Brief, type SamplingChoice, type Structure } from '../../agents/types';
 import { NOTE_NAMES_FR, SCALE_LABELS, keyLabel } from '../../core/theory';
-import type { ScaleName } from '../../core/types';
+import type { ReferenceTrack, ScaleName } from '../../core/types';
+import { analyseReference, describeReference } from '../../audio/reference';
 import { askCrew, generateBeat, quickAction, rateBeat, stopCrew } from '../../state/session';
 import { useStore } from '../../state/store';
 import { modelInfo } from '../../agents/claude/models';
@@ -55,6 +56,24 @@ function Message({ e }: { e: AgentEvent }) {
   );
 }
 
+/** The energy of the reference bar by bar, with its section starts. */
+function EnergyStrip({ energy, sections }: { energy: number[]; sections: number[] }) {
+  if (energy.length < 2) return null;
+  const lo = Math.max(-30, Math.min(...energy));
+  const w = 100 / energy.length;
+  return (
+    <svg className="energy" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="Énergie du morceau mesure par mesure">
+      {energy.map((e, i) => {
+        const h = Math.max(1.5, (22 * (Math.max(lo, e) - lo)) / (0 - lo || 1));
+        return <rect key={i} x={i * w} y={24 - h} width={Math.max(0.3, w - 0.25)} height={h} rx={0.3} />;
+      })}
+      {sections.slice(1).map((b) => (
+        <line key={b} x1={b * w} x2={b * w} y1={0} y2={24} />
+      ))}
+    </svg>
+  );
+}
+
 export function AgentsView() {
   const busy = useStore((s) => s.busy);
   const log = useStore((s) => s.log);
@@ -75,6 +94,9 @@ export function AgentsView() {
   const [keyRoot, setKeyRoot] = useState(5);
   const [keyScale, setKeyScale] = useState<ScaleName>('minor');
   const [chat, setChat] = useState('');
+  const [reference, setReference] = useState<ReferenceTrack | null>(null);
+  const [refState, setRefState] = useState<{ busy: boolean; error: string }>({ busy: false, error: '' });
+  const refInput = useRef<HTMLInputElement>(null);
   const feedRef = useRef<HTMLDivElement>(null);
   const studioRef = useRef<HTMLDivElement>(null);
   const claude = !DEMO && settings.agentMode === 'claude';
@@ -95,6 +117,18 @@ export function AgentsView() {
 
   const g = GENRES.find((x) => x.id === genre) ?? GENRES[0];
 
+  const pickReference = async (file?: File) => {
+    if (!file) return;
+    setRefState({ busy: true, error: '' });
+    try {
+      const r = await analyseReference(file, { range: [g.bpm[0], g.bpm[1]] });
+      setReference(r);
+      setRefState({ busy: false, error: '' });
+    } catch (e) {
+      setRefState({ busy: false, error: (e as Error).message });
+    }
+  };
+
   const start = () => {
     const brief: Brief = {
       genre,
@@ -106,6 +140,7 @@ export function AgentsView() {
       prompt: prompt.trim() || undefined,
       bpm: autoBpm ? undefined : bpm,
       key: autoKey ? undefined : { root: keyRoot, scale: keyScale },
+      reference: reference ?? undefined,
     };
     void generateBeat(brief);
     // on a phone the studio is below the brief: show the crew at work
@@ -209,6 +244,40 @@ export function AgentsView() {
                   </>
                 )}
               </div>
+            </div>
+            <div className="field">
+              <label>Morceau de référence</label>
+              {reference ? (
+                <div className="refcard">
+                  <div className="row">
+                    <b className="grow">{reference.name}</b>
+                    <button className="btn small ghost" onClick={() => setReference(null)}>Retirer</button>
+                  </div>
+                  <p className="tiny">{describeReference(reference)}</p>
+                  <EnergyStrip energy={reference.profile.energy} sections={reference.profile.sections} />
+                  <p className="tiny muted">
+                    {autoBpm || autoKey ? 'L’équipe en reprend le tempo, la tonalité, le swing et la couleur du mix' : 'L’équipe en reprend la couleur du mix'} : aucune note ni aucun son n’est copié.
+                  </p>
+                </div>
+              ) : (
+                <div className="row wrap">
+                  <button className="btn" disabled={refState.busy} onClick={() => refInput.current?.click()}>
+                    {refState.busy ? <><span className="spinner" /> L’oreille écoute…</> : 'Importer un morceau…'}
+                  </button>
+                  <span className="tiny muted grow">Facultatif : un titre dont tu aimes le son. Il est analysé sur l’appareil, jamais envoyé.</span>
+                </div>
+              )}
+              {refState.error && <p className="tiny" style={{ color: 'var(--danger)' }}>{refState.error}</p>}
+              <input
+                ref={refInput}
+                type="file"
+                accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac"
+                hidden
+                onChange={(e) => {
+                  void pickReference(e.target.files?.[0]);
+                  e.target.value = '';
+                }}
+              />
             </div>
             {busy ? (
               <button className="btn big danger" onClick={() => stopCrew()}>

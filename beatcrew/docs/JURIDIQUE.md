@@ -19,6 +19,28 @@
 - **Mélodies de chansons existantes** : jamais utilisées pour entraîner ou générer. Une mélodie est protégée par le droit d'auteur.
 - **Voix et timbres d'artistes** : aucun clonage.
 
+## 1 bis. L'écoute de vraies productions (fouille de textes et de données)
+
+Pour apprendre à quoi ressemble une production réelle, l'oreille de l'équipe (`src/audio/dsp/listen.ts`) a écouté des morceaux publiés en ligne et n'en a gardé que des **mesures** : tempo, swing, volume (LUFS), punch (écart crête / passages forts), plage de volume, largeur stéréo, courbe tonale en tiers d'octave, mouvement de l'énergie, longueur des sections, densité de la batterie. Ces mesures sont résumées par style (médianes et quartiles) dans `src/agents/trained/references.json`. Aucun son, aucune note, aucune mélodie ni aucune grille d'accords d'un morceau n'est gardé ou reproduit.
+
+**Base légale.** L'exception de fouille de textes et de données de l'article 4 de la directive (UE) 2019/790, transposée à l'article L122-5-3 du code de la propriété intellectuelle (ordonnance n° 2021-1518) : toute personne peut analyser des œuvres auxquelles elle a accès de façon licite, quelle que soit la finalité, sauf si le titulaire des droits s'y est opposé (pour un contenu en ligne, par un procédé lisible par machine). Le décret n° 2022-928 précise que l'opposition n'a pas à être justifiée. Les copies ne servent que le temps de l'analyse : le script télécharge les 4 premiers Mo d'un fichier, le décode, le mesure et l'efface aussitôt.
+
+**Ce que nous avons écouté.** 268 productions retenues (527 analysées), toutes publiées par des **netlabels** sur l'Internet Archive sous licences Creative Commons ; la liste complète, avec les artistes, les licences et les liens, est dans `training/CORPUS.md`. Les licences Creative Commons précisent qu'elles ne restreignent pas ce qu'une exception au droit d'auteur permet déjà.
+
+**Ce que nous n'avons pas fait, exprès.**
+
+- Pas de tubes commerciaux depuis YouTube, Spotify ou les plateformes : leurs conditions d'utilisation interdisent le téléchargement, et la Sacem (octobre 2023), Sony Music (mai 2024) et Warner Music (2024) se sont opposées à la fouille de leurs catalogues.
+- Pas de ccMixter : le site a refusé nos téléchargements automatisés (HTTP 403) ; ce refus a été respecté, sans chercher à le contourner.
+- Pas d'envois de la communauté de l'Internet Archive : n'importe qui peut y déposer un titre commercial en l'étiquetant « Creative Commons » (nous y avons trouvé des morceaux de Burna Boy ou de Liquideep ainsi étiquetés). Seules les sorties de netlabels sont gardées (`training/corpus-rules.ts`) ; les adresses e-mail tapées à la place d'un nom d'artiste ne sont pas republiées.
+- Pas de parole : les livres audio et podcasts remontés par les recherches sont écartés.
+
+**Le risque qui reste, à faire trancher.** La plupart de ces morceaux sont sous licence NC (pas d'usage commercial) et/ou ND (pas d'œuvre dérivée), et les conditions de l'Internet Archive demandent un usage non commercial et non contrefaisant. Notre lecture : de simples statistiques de mixage ne sont ni une copie ni une œuvre dérivée, et l'exception de l'article 4 s'applique quelle que soit la licence. Elle reste à confirmer par un avocat avant la commercialisation (§8). Si l'avocat demande plus de prudence, il y a deux solutions de repli :
+
+1. réentraîner les références sur les seules licences permissives (`--permissive` : CC0, BY, BY-SA). Aujourd'hui, cela ne laisse que 15 productions, ce qui est trop peu ; il faudrait les compléter avec le jeu de données Free Music Archive, qui compte des milliers de titres sous CC BY ;
+2. ou les dériver d'un catalogue sous licence.
+
+**Le morceau de référence de l'utilisateur.** Dans l'app, l'utilisateur peut importer un titre qu'il aime. Le fichier est décodé et mesuré **sur l'appareil** (dans un worker) : il n'est ni envoyé, ni copié, ni stocké. Seules ses mesures sont gardées dans le projet. Elles orientent le tempo, la tonalité, le swing et la couleur du mix, et aucune note ni aucun son n'en est repris. C'est à l'utilisateur d'avoir un accès licite au fichier (titre acheté, copie privée), comme pour n'importe quel lecteur audio.
+
 ## 2. AI Act européen (règlement 2024/1689)
 
 **Article 50(2), marquage des contenus générés.** Les fournisseurs de systèmes d'IA qui génèrent du son doivent marquer ces contenus dans un format lisible par machine et détectable comme généré par une IA. Cette obligation s'applique depuis le 2 août 2026 aux systèmes mis sur le marché à partir de cette date ; le « Digital Omnibus » adopté en 2026 n'a laissé qu'un délai jusqu'au 2 décembre 2026 aux systèmes déjà sur le marché avant le 2 août. BeatCrew sort après : **l'obligation s'applique dès la première version publique**.
@@ -77,11 +99,17 @@ Ce que fait BeatCrew :
 4. Bouton « Signaler » sur le texte généré par Claude (§5).
 5. Notices des licences tierces générées automatiquement dans l'app (§1).
 6. Vérifier la marque « BeatCrew » (INPI, EUIPO) et le nom de domaine.
-7. Faire relire le tout par un avocat.
+7. Faire valider l'usage des statistiques du corpus d'écoute (§1 bis) ; au besoin, les réentraîner sur une source permissive ou sous licence.
+8. Faire relire le tout par un avocat.
 
 ## Sources
 
 - [Groove MIDI Dataset, Magenta](https://magenta.tensorflow.org/datasets/groove) · [fiche de Chordonomicon](https://huggingface.co/datasets/ailsntua/Chordonomicon)
+- Fouille de textes et de données : [directive (UE) 2019/790, art. 4](https://eur-lex.europa.eu/eli/dir/2019/790/oj), [WIPO Lex, code de la propriété intellectuelle](https://wipolex-resources-eu-central-1-358922420655.s3.amazonaws.com/edocs/lexdocs/laws/fr/fr/fr607fr_1.pdf), [Kohen Avocats sur l'article L122-5-3](https://kohenavocats.fr/?p=2045117), [Numeum, PI et IA générative (décret 2022-928)](https://numeum.fr/system/files/2024-06/Numeum%20-%20IP%20in%20the%20age%20of%20GenAI%20-%20June%202024.pdf)
+- Opposition de la Sacem : [Kluwer Copyright Blog](https://legalblogs.wolterskluwer.com/copyright-blog/ai-data-mining-french-music-collecting-society-sacem-opts-out-with-what-consequences/), [Complete Music Update](https://completemusicupdate.com/sacem-formally-opts-out-of-european-data-mining-exception-so-permission-must-be-sought-for-ai-training)
+- Oppositions des majors : [Sony Music (Music Business Worldwide)](https://www.musicbusinessworldwide.com/sony-music-sends-letters-to-700-ai-music-streaming-companies-declaring-its-opting-out-of-ai-training), [Warner Music (Music Business Worldwide)](https://www.musicbusinessworldwide.com/warner-music-group-tells-ai-developers-they-need-permission-to-use-its-content/)
+- Creative Commons et exceptions : [Understanding CC licenses and generative AI](https://creativecommons.org/2023/08/18/understanding-cc-licenses-and-generative-ai/), [Should CC-licensed content be used to train AI? It depends](https://creativecommons.org/2021/03/04/should-cc-licensed-content-be-used-to-train-ai-it-depends/)
+- Internet Archive : [politique d'accès](https://help.archive.org/help/internet-archive-access-policy/), [droits](https://help.archive.org/help/rights/)
 - AI Act et Digital Omnibus : [CMS](https://cms.law/en/gbr/publication/digital-omnibus-on-ai-adjusted-timelines-and-transitional-provisions-explained), [Goodwin](https://www.goodwinlaw.com/en/insights/publications/2026/08/alerts-technology-dpc-eu-ai-act-transparency-obligations-now-in-force), [Gibson Dunn](https://www.gibsondunn.com/eu-ai-act-omnibus-agreement-postponed-high-risk-deadlines-and-other-key-)
 - Spotify : [« Fighting impersonation, spam, and deception »](https://newsroom.spotify.com/2025-09-25/spotify-strengthens-ai-protections/), [TechCrunch](https://techcrunch.com/2025/09/25/spotify-updates-ai-policy-to-label-tracks-cut-down-on-spam)
 - Sacem et IA : [Paperjam](https://paperjam.lu/article/-29), [Music in Africa](https://www.musicinafrica.net/node/393275)

@@ -3,7 +3,7 @@
 // server does not check them), a French log line, and an executor.
 
 import { z } from 'zod';
-import type { ChannelSettings, ChordInfo, DrumType, Note, Project, ScaleName, Section, Track, TrackRole } from '../../core/types';
+import type { ChannelSettings, ChordInfo, DrumType, LoudnessGoal, Note, Project, ScaleName, Section, Track, TrackRole } from '../../core/types';
 import { Rng, uid } from '../../core/random';
 import { BASS_PRESETS, SYNTH_PRESETS, drumSound, bassPreset, synthPreset, DRUM_LABELS } from '../../core/presets';
 import { findPattern, findTrack, makeBassTrack, makeDrumTrack, makeSamplerTrack, makeSynthTrack, newSection, sortNotes } from '../../core/project';
@@ -16,6 +16,7 @@ import { buildSections, describeSections } from '../music/arrange';
 import { autoMaster, autoMix } from '../music/mixing';
 import { digRecord, flipBreak, flipRecord } from '../music/digger';
 import type { AgentContext, AgentId } from '../types';
+import { describeReference } from '../../audio/reference';
 
 export interface Workspace {
   project: Project;
@@ -70,6 +71,7 @@ export function projectSummary(p: Project, ctx?: AgentContext): unknown {
     })),
     art_direction: p.crew?.vision ? { lane: p.crew.vision.lane, color: p.crew.vision.color, signature: p.crew.vision.signature, palette: p.crew.vision.palette, plan: p.crew.vision.plan } : undefined,
     last_review: p.crew?.review,
+    reference_track: p.crew?.reference ? `${p.crew.reference.name}: ${describeReference(p.crew.reference)} (measured on the device; aim at its feel and mix, never copy it)` : undefined,
     swing_unit: p.swingUnit === 2 ? 'eighths' : 'sixteenths',
     patterns: p.patterns.map((pt) => ({
       id: pt.id,
@@ -307,7 +309,7 @@ const writeDrumSteps = {
 
 const setMixer = {
   name: 'set_mixer',
-  description: 'Mixer settings of one track. volume_db -60..6, pan -1..1, sends 0..1, EQ -12..12 dB, cuts in Hz, drive/compression/sidechain/chorus 0..1.',
+  description: 'Mixer settings of one track. volume_db -60..6, pan -1..1, sends 0..1, EQ -12..12 dB, cuts in Hz, drive/compression/sidechain/chorus/width 0..1 (width: stereo spread above 250 Hz, mono-safe).',
   schema: z.object({
     track_id: z.string(),
     volume_db: z.number().min(-60).max(6).optional(),
@@ -323,6 +325,7 @@ const setMixer = {
     compression: z.number().min(0).max(1).optional(),
     sidechain: z.number().min(0).max(1).optional().describe('ducking when the kick hits'),
     chorus: z.number().min(0).max(1).optional(),
+    width: z.number().min(0).max(1).optional(),
     mute: z.boolean().optional(),
     solo: z.boolean().optional(),
   }),
@@ -331,7 +334,7 @@ const setMixer = {
     const t = needTrack(ws.project, i.track_id);
     const map: Array<[string, keyof ChannelSettings]> = [
       ['volume_db', 'volume'], ['pan', 'pan'], ['reverb', 'reverb'], ['delay', 'delay'], ['eq_low', 'eqLow'], ['eq_mid', 'eqMid'], ['eq_high', 'eqHigh'],
-      ['low_cut_hz', 'lowCut'], ['high_cut_hz', 'highCut'], ['drive', 'drive'], ['compression', 'comp'], ['sidechain', 'sidechain'], ['chorus', 'chorus'], ['mute', 'mute'], ['solo', 'solo'],
+      ['low_cut_hz', 'lowCut'], ['high_cut_hz', 'highCut'], ['drive', 'drive'], ['compression', 'comp'], ['sidechain', 'sidechain'], ['chorus', 'chorus'], ['width', 'width'], ['mute', 'mute'], ['solo', 'solo'],
     ];
     const mixer = { ...t.mixer } as Record<string, unknown>;
     for (const [from, to] of map) if (i[from] !== undefined) mixer[to] = i[from];
@@ -442,16 +445,20 @@ const setMaster = {
     limiter_drive_db: z.number().min(-12).max(18).optional(),
     eq_low: z.number().min(-12).max(12).optional(),
     eq_high: z.number().min(-12).max(12).optional(),
+    eq_low_mid: z.number().min(-8).max(8).optional().describe('peaking band around 350 Hz'),
+    eq_presence: z.number().min(-8).max(8).optional().describe('peaking band around 3 kHz'),
+    loudness_goal: z.enum(['streaming', 'balanced', 'loud']).optional().describe('what automatic mastering aims at: streaming ~-13 LUFS and punchy, balanced (default, limiter takes at most 3 dB), loud (club / beat store)'),
     reverb_size_s: z.number().min(0.3).max(8).optional(),
     reverb_tone: z.number().min(0).max(1).optional(),
     delay_steps: z.number().min(0.5).max(16).optional(),
     delay_feedback: z.number().min(0).max(0.85).optional(),
   }),
   label: () => 'Règle le master',
-  run: (ws: Workspace, i: Record<string, number | undefined>) => {
+  run: (ws: Workspace, i: Record<string, number | undefined> & { loudness_goal?: LoudnessGoal }) => {
     const p = ws.project;
     const m = { ...p.master };
     const f = { ...p.fx };
+    if (i.loudness_goal !== undefined) m.loudness = i.loudness_goal;
     if (i.glue !== undefined) m.glue = i.glue;
     if (i.saturation !== undefined) m.saturation = i.saturation;
     if (i.lofi !== undefined) m.lofi = i.lofi;
@@ -460,6 +467,8 @@ const setMaster = {
     if (i.limiter_drive_db !== undefined) m.drive = i.limiter_drive_db;
     if (i.eq_low !== undefined) m.eqLow = i.eq_low;
     if (i.eq_high !== undefined) m.eqHigh = i.eq_high;
+    if (i.eq_low_mid !== undefined) m.eqLowMid = i.eq_low_mid;
+    if (i.eq_presence !== undefined) m.eqPresence = i.eq_presence;
     if (i.reverb_size_s !== undefined) f.reverbSize = i.reverb_size_s;
     if (i.reverb_tone !== undefined) f.reverbTone = i.reverb_tone;
     if (i.delay_steps !== undefined) f.delaySteps = i.delay_steps;
@@ -590,13 +599,13 @@ const runLocal = {
         break;
       }
       case 'mix': {
-        const r = await autoMix(p, genre, ws.ctx, p.patterns[0].id);
+        const r = await autoMix(p, genre, ws.ctx, p.patterns[0].id, p.crew?.reference);
         p = r.project;
         report = r.lines.join('\n');
         break;
       }
       case 'master': {
-        const r = await autoMaster(p, genre, ws.ctx);
+        const r = await autoMaster(p, genre, ws.ctx, p.crew?.reference);
         p = r.project;
         report = r.lines.join('\n');
         break;
