@@ -360,7 +360,7 @@ function rangeOf(t: Track | undefined, fallback: [number, number]): [number, num
   return presetRange[t.synth?.preset ?? ''] ?? fallback;
 }
 
-function redoDrums(p: Project, genre: GenreProfile, rng: Rng, opts: { rolls?: number; density?: number; complexity?: number }): Project {
+export function redoDrums(p: Project, genre: GenreProfile, rng: Rng, opts: { rolls?: number; density?: number; complexity?: number }): Project {
   const refs = drumRefs(p.tracks);
   const energy = p.crew?.energy ?? 0.5;
   const complexity = opts.complexity ?? p.crew?.complexity ?? 0.5;
@@ -374,7 +374,7 @@ function redoDrums(p: Project, genre: GenreProfile, rng: Rng, opts: { rolls?: nu
   };
 }
 
-function redoBass(p: Project, genre: GenreProfile, rng: Rng, opts: { glide?: number }): Project {
+export function redoBass(p: Project, genre: GenreProfile, rng: Rng, opts: { glide?: number }): Project {
   const bass = trackByRole(p, 'bass');
   if (!bass) return p;
   const kick = trackByRole(p, 'kick');
@@ -392,7 +392,7 @@ function redoBass(p: Project, genre: GenreProfile, rng: Rng, opts: { glide?: num
   return { ...p, patterns };
 }
 
-function redoMelody(p: Project, genre: GenreProfile, rng: Rng, opts: { density?: number }): Project {
+export function redoMelody(p: Project, genre: GenreProfile, rng: Rng, opts: { density?: number }): Project {
   const mel = trackByRole(p, 'melody');
   if (!mel || !genre.melody) return p;
   const [low, high] = rangeOf(mel, [62, 88]);
@@ -409,7 +409,7 @@ function redoMelody(p: Project, genre: GenreProfile, rng: Rng, opts: { density?:
   };
 }
 
-function redoHarmony(p: Project, genre: GenreProfile, rng: Rng): Project {
+export function redoHarmony(p: Project, genre: GenreProfile, rng: Rng): Project {
   const { A } = patternsAB(p);
   const bars = Math.max(1, A.length / 16);
   const chords = generateProgression(genre, p.key, { bars, complexity: p.crew?.complexity ?? 0.5, richness: 0.2 }, rng);
