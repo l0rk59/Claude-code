@@ -8,6 +8,7 @@ import { engine } from './audio/engine/engine';
 import { renderProject } from './audio/engine/render';
 import { samples } from './audio/samples';
 import { generateBeat, askCrew } from './state/session';
+import { detectKey, estimateBpm, measureLoudness } from './audio/dsp/analysis';
 
 // Browsers and the Android WebView only let audio start inside a user
 // gesture: the first touch anywhere creates and resumes the audio context,
@@ -24,7 +25,7 @@ window.addEventListener('pointerdown', unlock, true);
 window.addEventListener('keydown', unlock, true);
 
 // a small handle for automated checks and debugging from the console
-(window as unknown as Record<string, unknown>).__beatcrew = { useStore, engine, renderProject, samples, generateBeat, askCrew };
+(window as unknown as Record<string, unknown>).__beatcrew = { useStore, engine, renderProject, samples, generateBeat, askCrew, analysis: { detectKey, estimateBpm, measureLoudness } };
 
 void boot().finally(() => {
   createRoot(document.getElementById('root')!).render(

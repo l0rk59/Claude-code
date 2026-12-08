@@ -264,15 +264,22 @@ export function chroma(audio: AudioData): number[] {
   const frames = spectrogram(data, size, hop);
   const out = new Array(12).fill(0);
   const binHz = sr / size;
-  const kLow = Math.ceil(55 / binHz);
+  // from 100 Hz, with compressed magnitudes: the bass (often the root and
+  // the fifth over and over) must not outweigh the chords
+  const kLow = Math.ceil(100 / binHz);
   const kHigh = Math.min(size / 2 - 1, Math.floor(4200 / binHz));
   for (const mag of frames) {
+    let frameMax = 0;
+    for (let k = kLow; k <= kHigh; k++) frameMax = Math.max(frameMax, mag[k]);
+    if (frameMax <= 0) continue;
     for (let k = kLow; k <= kHigh; k++) {
+      const m = mag[k] / frameMax;
+      if (m < 0.05) continue;
       const f = k * binHz;
       const midi = 69 + 12 * Math.log2(f / 440);
       const pc = mod(Math.round(midi), 12);
       const w = 1 - Math.min(1, Math.abs(midi - Math.round(midi)) * 2);
-      out[pc] += mag[k] * mag[k] * w;
+      out[pc] += Math.sqrt(m) * w;
     }
   }
   const max = Math.max(...out) || 1;

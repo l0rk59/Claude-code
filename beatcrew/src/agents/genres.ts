@@ -25,6 +25,8 @@ export interface DrumSpec {
 export interface Progression {
   chords: ChordSpec[];
   weight: number;
+  /** the mode the template was written for; unset = works in both */
+  family?: 'major' | 'minor';
 }
 
 export interface SectionTemplate {
@@ -126,6 +128,8 @@ function popSong(): SectionTemplate[] {
 const c = (degree: number, extra: Partial<ChordSpec> = {}): ChordSpec => ({ degree, ...extra });
 const V = (extra: Partial<ChordSpec> = {}): ChordSpec => ({ degree: 4, scale: 'harmonicMinor', ...extra });
 const prog = (weight: number, ...chords: ChordSpec[]): Progression => ({ weight, chords });
+const maj = (weight: number, ...chords: ChordSpec[]): Progression => ({ weight, chords, family: 'major' });
+const min = (weight: number, ...chords: ChordSpec[]): Progression => ({ weight, chords, family: 'minor' });
 
 export const GENRES: GenreProfile[] = [
   {
@@ -216,10 +220,11 @@ export const GENRES: GenreProfile[] = [
     scales: [['dorian', 3], ['minor', 3], ['major', 1]],
     progressions: [
       prog(3, c(0, { size: 4 }), c(3, { size: 4 })),
-      prog(2, c(0), c(5), c(3), c(4)),
-      prog(2, c(0), c(6), c(5), c(4)),
+      min(2, c(0), c(5), c(3), c(4)),
+      min(2, c(0), c(6), c(5), c(4)),
       prog(1, c(3), c(4), c(0), c(0)),
-      prog(1, c(1, { size: 4 }), c(4, { size: 4 }), c(0, { size: 4 }), c(0, { size: 4 })),
+      maj(1, c(1, { size: 4 }), c(4, { size: 4 }), c(0, { size: 4 }), c(0, { size: 4 })),
+      min(1, c(1, { size: 4 }), V({ size: 4 }), c(0, { size: 4 }), c(0, { size: 4 })),
     ],
     chordSize: [4, 4],
     drums: [
@@ -253,10 +258,13 @@ export const GENRES: GenreProfile[] = [
     swing: [58, 66],
     scales: [['major', 3], ['dorian', 3], ['minor', 1], ['lydian', 1]],
     progressions: [
-      prog(3, c(1, { size: 4 }), c(4, { size: 4 }), c(0, { size: 4 }), c(0, { size: 4 })),
-      prog(2, c(3, { size: 4 }), c(2, { size: 4 }), c(1, { size: 4 }), c(0, { size: 4 })),
-      prog(2, c(0, { size: 4 }), c(5, { size: 4 }), c(1, { size: 4 }), c(4, { size: 4 })),
-      prog(2, c(3, { size: 4 }), c(4, { size: 4 }), c(2, { size: 4 }), c(5, { size: 4 })),
+      maj(3, c(1, { size: 4 }), c(4, { size: 4 }), c(0, { size: 4 }), c(0, { size: 4 })),
+      maj(2, c(3, { size: 4 }), c(2, { size: 4 }), c(1, { size: 4 }), c(0, { size: 4 })),
+      maj(2, c(0, { size: 4 }), c(5, { size: 4 }), c(1, { size: 4 }), c(4, { size: 4 })),
+      maj(2, c(3, { size: 4 }), c(4, { size: 4 }), c(2, { size: 4 }), c(5, { size: 4 })),
+      min(3, c(0, { size: 4 }), c(3, { size: 4 }), c(6, { size: 4 }), c(2, { size: 4 })),
+      min(2, c(0, { size: 4 }), c(3, { size: 4 })),
+      min(2, c(5, { size: 4 }), c(6, { size: 4 }), c(0, { size: 4 }), c(0, { size: 4 })),
     ],
     chordSize: [4, 5],
     drums: [
@@ -289,10 +297,12 @@ export const GENRES: GenreProfile[] = [
     swing: [52, 58],
     scales: [['dorian', 3], ['minor', 2], ['major', 2]],
     progressions: [
-      prog(3, c(3, { size: 4 }), c(4, { size: 4 }), c(2, { size: 4 }), c(5, { size: 4 })),
+      maj(3, c(3, { size: 4 }), c(4, { size: 4 }), c(2, { size: 4 }), c(5, { size: 4 })),
       prog(2, c(0, { size: 4 }), c(3, { size: 4 })),
-      prog(2, c(5, { size: 4 }), c(3, { size: 4 }), c(0, { size: 4 }), c(4, { size: 4 })),
-      prog(1, c(1, { size: 4 }), c(4, { size: 4 }), c(0, { size: 4 }), c(5, { size: 4 })),
+      maj(2, c(5, { size: 4 }), c(3, { size: 4 }), c(0, { size: 4 }), c(4, { size: 4 })),
+      maj(1, c(1, { size: 4 }), c(4, { size: 4 }), c(0, { size: 4 }), c(5, { size: 4 })),
+      min(3, c(0, { size: 4 }), c(3, { size: 4 }), c(6, { size: 4 }), c(2, { size: 4 })),
+      min(2, c(5, { size: 4 }), c(6, { size: 4 }), c(0, { size: 4 }), c(0, { size: 4 })),
     ],
     chordSize: [4, 5],
     drums: [
@@ -326,10 +336,13 @@ export const GENRES: GenreProfile[] = [
     swing: [52, 57],
     scales: [['major', 4], ['mixolydian', 1], ['minor', 2], ['dorian', 1]],
     progressions: [
-      prog(3, c(0), c(4), c(5), c(3)),
-      prog(2, c(5), c(3), c(0), c(4)),
-      prog(2, c(1, { size: 4 }), c(4), c(0), c(0)),
-      prog(1, c(3), c(4), c(5), c(5)),
+      maj(3, c(0), c(4), c(5), c(3)),
+      maj(2, c(5), c(3), c(0), c(4)),
+      maj(2, c(1, { size: 4 }), c(4), c(0), c(0)),
+      maj(1, c(3), c(4), c(5), c(5)),
+      min(3, c(0), c(5), c(6), c(6)),
+      min(2, c(0), c(3), c(6), c(2)),
+      min(2, c(5), c(6), c(0), c(0)),
     ],
     chordSize: [3, 4],
     drums: [
@@ -364,9 +377,10 @@ export const GENRES: GenreProfile[] = [
     swing: [54, 60],
     scales: [['minor', 3], ['dorian', 2], ['major', 1]],
     progressions: [
-      prog(3, c(0, { size: 4 }), c(3, { size: 4 }), c(6, { size: 4 }), c(2, { size: 4 })),
-      prog(2, c(1, { size: 4 }), c(4, { size: 4 }), c(0, { size: 4 }), c(5, { size: 4 })),
+      min(3, c(0, { size: 4 }), c(3, { size: 4 }), c(6, { size: 4 }), c(2, { size: 4 })),
+      maj(2, c(1, { size: 4 }), c(4, { size: 4 }), c(0, { size: 4 }), c(5, { size: 4 })),
       prog(2, c(0, { size: 4 }), c(5, { size: 4 })),
+      min(1, c(5, { size: 4 }), c(6, { size: 4 }), c(0, { size: 4 }), c(0, { size: 4 })),
     ],
     chordSize: [4, 5],
     drums: [
@@ -437,9 +451,10 @@ export const GENRES: GenreProfile[] = [
     swing: [50, 53],
     scales: [['minor', 4], ['harmonicMinor', 1], ['major', 1]],
     progressions: [
-      prog(3, c(0), c(5), c(2), c(6)),
-      prog(2, c(0), c(6), c(5), c(6)),
-      prog(2, c(5), c(3), c(0), c(4)),
+      min(3, c(0), c(5), c(2), c(6)),
+      min(2, c(0), c(6), c(5), c(6)),
+      maj(2, c(5), c(3), c(0), c(4)),
+      maj(2, c(0), c(4), c(5), c(3)),
     ],
     chordSize: [3, 3],
     drums: [
@@ -473,9 +488,11 @@ export const GENRES: GenreProfile[] = [
     swing: [50, 56],
     scales: [['minor', 3], ['dorian', 2], ['major', 1]],
     progressions: [
-      prog(3, c(0, { size: 4 }), c(6, { size: 4 }), c(5, { size: 4 }), c(6, { size: 4 })),
+      min(3, c(0, { size: 4 }), c(6, { size: 4 }), c(5, { size: 4 }), c(6, { size: 4 })),
       prog(2, c(0, { size: 4 }), c(3, { size: 4 })),
-      prog(2, c(0, { size: 4 }), c(5, { size: 4 }), c(6, { size: 4 }), c(4, { size: 4 })),
+      min(2, c(0, { size: 4 }), c(5, { size: 4 }), c(6, { size: 4 }), c(4, { size: 4 })),
+      maj(2, c(3, { size: 4 }), c(4, { size: 4 }), c(5, { size: 4 }), c(5, { size: 4 })),
+      maj(1, c(1, { size: 4 }), c(4, { size: 4 }), c(0, { size: 4 }), c(0, { size: 4 })),
     ],
     chordSize: [4, 4],
     drums: [

@@ -134,14 +134,15 @@ Ordre de travail de Maestro :
 
 ## Tests
 
-- `npm test` : 66 tests unitaires.
+- `npm test` : 68 tests unitaires.
   - DSP : synthèse des 18 sons, WAV, transitoires, tempo, tonalité, LUFS,
     étirement, vinyle.
   - Ligne de temps et MIDI.
   - Les 15 styles produits par les agents, et les modifications en
     français.
   - Composition des disques du digger.
-  - Outils Claude.
+  - Outils Claude, et la boucle des agents Claude avec un faux client :
+    délégation, erreurs d'outils, refus, conversation qui reste valide.
 - `node e2e/smoke.mjs` : l'app compilée dans Chromium.
   - Génération par l'interface, lecture, modification, digger, séquenceur,
     annuler.

@@ -1,7 +1,8 @@
 // The sound designer: drum kits made for the style and mood, instrument
 // choice, small variations so two beats never sound exactly alike.
 
-import type { SynthPatch, Track, TrackRole } from '../../core/types';
+import type { DrumType, KeySignature, SynthPatch, Track, TrackRole } from '../../core/types';
+import { mod, scalePitchClasses } from '../../core/theory';
 import { Rng } from '../../core/random';
 import { SYNTH_PRESETS, drumSound } from '../../core/presets';
 import { makeBassTrack, makeDrumTrack, makeSamplerTrack, makeSynthTrack } from '../../core/project';
@@ -51,6 +52,46 @@ export function buildKit(genre: GenreProfile, mood: string, rng: Rng): Track[] {
     t.chokeGroup = hasClosed && hasOpen && (t.drum?.type === 'hat' || t.drum?.type === 'openhat') ? 1 : undefined;
   }
   return tracks;
+}
+
+/** Base pitch (Hz) of the pitched drum voices, as synthesized at tune 0. */
+const BASE_HZ: Partial<Record<DrumType, number>> = { kick: 52, kick808: 46, snare: 185, tom: 110, conga: 230, perc: 620, cowbell: 562 };
+
+function toneFactor(type: DrumType, tone: number): number {
+  if (type === 'kick' || type === 'kick808') return 0.92 + tone * 0.2;
+  if (type === 'tom' || type === 'conga' || type === 'perc') return 0.88 + tone * 0.3;
+  return 1;
+}
+
+/**
+ * Tunes the pitched drums to the key, as producers do: kick and 808 kick on
+ * the root or the fifth, snare body, toms, congas and percussion on notes
+ * of the scale. Returns how many sounds were tuned.
+ */
+export function tuneKit(tracks: Track[], key: KeySignature): number {
+  const scale = scalePitchClasses(key);
+  const rootFifth = [key.root, mod(key.root + 7, 12)];
+  let tuned = 0;
+  for (const t of tracks) {
+    const d = t.drum;
+    const base = d ? BASE_HZ[d.type] : undefined;
+    if (!d || !base) continue;
+    const f = base * toneFactor(d.type, d.tone) * Math.pow(2, d.tune / 12);
+    const midi = 69 + 12 * Math.log2(f / 440);
+    const targets = d.type === 'kick' || d.type === 'kick808' || d.type === 'cowbell' ? rootFifth : scale;
+    let best = midi;
+    let dist = Infinity;
+    for (let m = Math.floor(midi) - 7; m <= Math.ceil(midi) + 7; m++) {
+      if (!targets.includes(mod(m, 12))) continue;
+      if (Math.abs(m - midi) < dist) {
+        dist = Math.abs(m - midi);
+        best = m;
+      }
+    }
+    d.tune = Math.round((d.tune + best - midi) * 100) / 100;
+    tuned++;
+  }
+  return tuned;
 }
 
 /** Picks the preset whose tags fit the mood best (with some chance). */

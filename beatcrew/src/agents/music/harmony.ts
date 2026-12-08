@@ -31,9 +31,46 @@ export interface HarmonyParams {
   richness?: number;
 }
 
+/** Styles where half-diminished sevenths belong (ii ø7 of minor ii-V-i). */
+const JAZZY = new Set(['boombap', 'lofi', 'rnb', 'amapiano', 'ukg']);
+
+/**
+ * Scale the progression templates are written in: minor templates use
+ * natural-minor degrees (the harmonic dominant is asked for explicitly).
+ */
+function harmonyScale(key: KeySignature): ScaleName {
+  const h = heptatonic(key.scale);
+  return h === 'harmonicMinor' || h === 'melodicMinor' ? 'minor' : h;
+}
+
+function quality(tones: number[]): 'dim' | 'aug' | 'ok' {
+  const r = tones[0];
+  const third = (tones[1] - r + 12) % 12;
+  const fifth = tones.length > 2 ? (tones[2] - r + 12) % 12 : 7;
+  if (third === 3 && fifth === 6) return 'dim';
+  if (third === 4 && fifth === 8) return 'aug';
+  return 'ok';
+}
+
+/** Builds a template chord; an accidental diminished / augmented chord gives way to a neighbour of the scale. */
+function buildTemplateChord(key: KeySignature, spec: ChordSpec, genreId: string) {
+  if (spec.scale) return buildChord(key, spec);
+  const scale = harmonyScale(key);
+  const first = buildChord(key, { ...spec, scale });
+  const q = quality(first.tones);
+  if (q === 'ok' || (q === 'dim' && JAZZY.has(genreId) && first.tones.length >= 4)) return first;
+  for (const shift of [2, 5, 4]) {
+    const alt = buildChord(key, { ...spec, degree: (spec.degree + shift) % 7, scale });
+    if (quality(alt.tones) === 'ok') return alt;
+  }
+  return first;
+}
+
 /** Writes a progression that fills `bars` bars. */
 export function generateProgression(genre: GenreProfile, key: KeySignature, p: HarmonyParams, rng: Rng): ChordInfo[] {
-  const prog = rng.weighted(genre.progressions.map((x) => [x, x.weight] as const));
+  const family = isMinorish(key.scale) ? 'minor' : 'major';
+  const pool = genre.progressions.filter((x) => !x.family || x.family === family);
+  const prog = rng.weighted((pool.length ? pool : genre.progressions).map((x) => [x, x.weight] as const));
   let specs: ChordSpec[] = prog.chords.map((c) => ({ ...c }));
   const [minSize, maxSize] = genre.chordSize;
   const extra = p.richness ?? 0;
@@ -46,7 +83,8 @@ export function generateProgression(genre: GenreProfile, key: KeySignature, p: H
     const i = rng.int(1, specs.length - 1);
     const s = specs[i];
     const choice = rng.next();
-    if (choice < 0.4) specs[i] = { ...s, degree: (s.degree + 2) % 7 };
+    // the relative chord, in the key's own scale
+    if (choice < 0.4) specs[i] = { ...s, degree: (s.degree + 2) % 7, scale: undefined };
     else if (choice < 0.7) specs[i] = { ...s, sus: rng.pick([2, 4] as const), size: 3 };
     else specs[i] = { ...s, size: Math.min(5, (s.size ?? 3) + 1) };
   }
@@ -57,8 +95,7 @@ export function generateProgression(genre: GenreProfile, key: KeySignature, p: H
   let i = 0;
   while (bar < p.bars) {
     const spec = specs[i % n];
-    const scaleForChord = spec.scale ?? heptatonic(key.scale);
-    const built = buildChord({ root: key.root, scale: key.scale }, { ...spec, scale: scaleForChord });
+    const built = buildTemplateChord(key, spec, genre.id);
     const len = Math.min(barsPer, p.bars - bar);
     out.push({ tones: built.tones, name: built.name, bar, bars: len });
     bar += len;

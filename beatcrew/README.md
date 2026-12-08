@@ -53,11 +53,16 @@ jersey club, phonk et rage. Pour chaque style, il sait le tempo, le swing,
 les gammes, les grilles d'accords, les grooves de référence, le style de
 basse, les instruments, la structure et la cible de volume.
 
+- **Sona** fabrique un kit propre au style et à l'ambiance, puis l'accorde
+  sur la tonalité : kick sur la tonique ou la quinte, snare, toms et congas
+  sur des notes de la gamme.
 - **Kicko** part des grooves du style, les varie mesure par mesure et ajoute
   des rolls de hi-hats (doubles croches, triolets, 1/64, rolls « pitchés »),
   des ghost notes et des fills. Il garde la meilleure de 8 prises.
-- **Harmo** choisit la tonalité (selon le style et l'ambiance), écrit la
-  grille avec substitutions et enchaîne les voicings au plus près.
+- **Harmo** choisit la tonalité (selon le style et l'ambiance) et une grille
+  écrite pour ce mode (majeur ou mineur, V harmonique en drill). Il ajoute
+  des substitutions sans accord diminué accidentel et enchaîne les voicings
+  au plus près.
 - **Mélo** compose un motif puis le développe : répétition, séquence sur
   l'accord suivant, réponse, cadence. Il garde le meilleur de 12 brouillons
   notés par Critik.

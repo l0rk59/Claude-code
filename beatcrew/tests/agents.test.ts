@@ -135,3 +135,33 @@ describe('digger', () => {
     }
   });
 });
+
+describe('harmony quality', () => {
+  it('writes no accidental diminished or augmented chords', async () => {
+    const { generateProgression, chooseKey } = await import('../src/agents/music/harmony');
+    const jazzy = new Set(['boombap', 'lofi', 'rnb', 'amapiano', 'ukg']);
+    let bad = 0;
+    let total = 0;
+    const examples: string[] = [];
+    for (const genre of GENRES) {
+      for (let seed = 1; seed <= 40; seed++) {
+        const rng = new Rng(seed * 101);
+        const key = chooseKey(genre, genre.moods[seed % genre.moods.length], rng);
+        const chords = generateProgression(genre, key, { bars: 4, complexity: 0.6 }, rng);
+        for (const c of chords) {
+          total++;
+          const third = mod(c.tones[1] - c.tones[0], 12);
+          const fifth = mod(c.tones[2] - c.tones[0], 12);
+          const dim = third === 3 && fifth === 6;
+          const aug = third === 4 && fifth === 8;
+          if (aug || (dim && !(jazzy.has(genre.id) && c.tones.length >= 4))) {
+            bad++;
+            if (examples.length < 5) examples.push(`${genre.id} ${key.scale}: ${chords.map((x) => x.name).join(' ')}`);
+          }
+        }
+      }
+    }
+    expect(bad, examples.join('\n')).toBe(0);
+    expect(total).toBeGreaterThan(2000);
+  });
+});

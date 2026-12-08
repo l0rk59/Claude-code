@@ -9,7 +9,7 @@ import { DEFAULT_FX, DEFAULT_MASTER } from '../core/presets';
 import { makeSamplerTrack, newPattern } from '../core/project';
 import { NOTE_NAMES, chordName, keyLabel, mod, transposeInterval } from '../core/theory';
 import { GENRES, genreById, type GenreProfile } from './genres';
-import { buildKit, makeBass, makeInstrument, pickPreset } from './music/sounds';
+import { buildKit, makeBass, makeInstrument, pickPreset, tuneKit } from './music/sounds';
 import { chordPart, generateProgression, padPart, chooseKey } from './music/harmony';
 import { generateDrums } from './music/drums';
 import { generateBass } from './music/bass';
@@ -169,13 +169,14 @@ export async function produceBeat(brief: Brief, ctx: AgentContext): Promise<Proj
   // 1. sound design
   log('sound', 'start', 'Je fabrique un kit pour ce style…');
   const kit = buildKit(genre, mood, rng);
+  const tunedCount = tuneKit(kit, key);
   const tracks: Track[] = [...kit];
   let bass: Track | null = null;
   if (!hints.noBass) {
     bass = makeBass(genre, mood, rng);
     tracks.push(bass);
   }
-  log('sound', 'done', `Kit prêt : ${kit.map((t) => t.name).join(', ')}${bass ? ` + ${bass.name}` : ''}.`);
+  log('sound', 'done', `Kit prêt : ${kit.map((t) => t.name).join(', ')}${bass ? ` + ${bass.name}` : ''}.${tunedCount ? ` ${tunedCount} sons accordés en ${keyLabel(key)}.` : ''}`);
   checkAborted(ctx.signal);
 
   const A = newPattern('Refrain (A)', 64);

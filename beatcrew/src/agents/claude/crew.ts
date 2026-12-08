@@ -164,6 +164,8 @@ export class ClaudeCrew {
       }
       addUsage(this.usage, msg.model || model, msg.usage);
       this.onUsage?.(this.usage);
+      // the summary streams in pieces; the final message also carries it
+      if (!thinking.trim()) thinking = msg.content.flatMap((b) => (b.type === 'thinking' ? [b.thinking] : [])).join('\n');
       if (thinking.trim()) this.log(agent, 'think', 'Réfléchit…', thinking.trim());
       const text = msg.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n').trim();
       if (msg.stop_reason === 'refusal') {
