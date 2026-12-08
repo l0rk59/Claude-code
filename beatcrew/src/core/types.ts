@@ -304,6 +304,15 @@ export interface ChordInfo {
   bars: number;
 }
 
+/** What the agents remember about how they made the beat. */
+export interface CrewMeta {
+  energy: number;
+  complexity: number;
+  seed: number;
+  structure: 'loop' | 'song';
+  dig?: { sampleId: string; style: string; bpm: number; shift: number };
+}
+
 export interface Project {
   version: 1;
   id: string;
@@ -321,6 +330,7 @@ export interface Project {
   fx: FxReturns;
   /** progression per pattern id, written by the harmony agent */
   chords: Record<string, ChordInfo[]>;
+  crew?: CrewMeta;
   createdAt: number;
   updatedAt: number;
 }
