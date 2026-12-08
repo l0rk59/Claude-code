@@ -85,7 +85,7 @@ Il y a 29 lanes réparties sur les 15 styles. Elles sont choisies selon l'ambian
 
 - Chaque rôle a son espace : coupe-bas sur tout ce qui n'est pas kick ou basse, réverbe et délai selon le rôle, panoramique des percussions, sidechain de la basse et des nappes sur le kick selon le style.
 - Les niveaux se règlent à l'écoute (rendus par piste, mesure de la loudness) par rapport au kick.
-- Le mastering vise la loudness du style (de -13 LUFS en lo-fi à -7,5 en phonk), plafond à -1 dBFS, mesurée sur 4 mesures du refrain.
+- Le mastering vise la loudness du style (de -13 LUFS en lo-fi à -7,5 en phonk), mesurée sur 4 mesures du refrain, avec un plafond de limiteur à -1,4 dBFS pour que la crête vraie (entre les échantillons) reste sous -1 dBTP, la recommandation des plateformes de streaming.
 
 ## 4. Les contrôles qualité et l'écoute A&R
 

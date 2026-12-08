@@ -158,7 +158,8 @@ export async function autoMaster(project: Project, genre: GenreProfile, ctx: Age
     glue: genre.mix.glue,
     saturation: genre.id === 'phonk' || genre.id === 'rage' ? 0.3 : 0.15,
     lofi: genre.mix.lofi,
-    ceiling: -1,
+    // the limiter works on samples: 0.4 dB of margin keeps inter-sample peaks under -1 dBTP
+    ceiling: -1.4,
     width: genre.id === 'lofi' || genre.id === 'boombap' ? 0.95 : ['house', 'dnb', 'ukg', 'amapiano'].includes(genre.id) ? 1.15 : 1.05,
     drive: 0,
     eqLow: 0,
