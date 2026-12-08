@@ -179,7 +179,6 @@ input[type='range']::-moz-range-thumb { width: 14px; height: 14px; border-radius
 /* ---------- sequencer ---------- */
 .seq { display: flex; flex-direction: column; gap: 4px; position: relative; }
 .seq-row { display: grid; grid-template-columns: 150px 1fr; gap: 8px; align-items: center; }
-@media (max-width: 820px) { .seq-row { grid-template-columns: 96px 1fr; gap: 6px; } }
 .track-head { display: flex; align-items: center; gap: 6px; min-width: 0; background: var(--panel2); border: 1px solid var(--line); border-radius: 9px; padding: 0 6px; height: 36px; cursor: pointer; }
 .track-head.sel { border-color: var(--accent); }
 .track-head .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.84rem; font-weight: 550; }
@@ -198,6 +197,16 @@ input[type='range']::-moz-range-thumb { width: 14px; height: 14px; border-radius
 .melodic-cell .n { position: absolute; height: 4px; border-radius: 2px; background: var(--c, var(--accent)); }
 .playhead { position: absolute; top: 0; bottom: 0; width: calc(100% / 16); border-radius: 6px; background: rgba(255, 255, 255, 0.09); pointer-events: none; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25) inset; }
 .pager { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+@media (max-width: 820px) {
+  /* narrow head: name on its own line above M/S, so it is readable */
+  .seq-row { grid-template-columns: 96px 1fr; gap: 6px; }
+  .track-head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; column-gap: 5px; row-gap: 3px; height: 44px; }
+  .track-head .dot { align-self: center; }
+  .track-head .name { font-size: 0.74rem; line-height: 1.2; }
+  .track-head .ms { grid-column: 1 / -1; gap: 4px; }
+  .track-head .ms button { width: 26px; height: 18px; }
+  .step, .melodic-cell { height: 44px; }
+}
 
 /* ---------- piano roll ---------- */
 .roll-wrap { flex: 1; min-height: 320px; display: flex; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--panel); position: relative; }
