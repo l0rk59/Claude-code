@@ -34,7 +34,7 @@ Code : `src/agents/music/direction.ts`. Elle est enregistrée dans le projet (`p
 | Plan du morceau | Intro filtrée → Refrain plein → Couplet allégé → … → Outro en fondu | Le travail d'Archi |
 | Règles pour l'équipe | voir §3 | Les contrôles de Maestro et de Critik |
 
-Il y a 32 lanes réparties sur les 15 styles. Elles sont choisies selon l'ambiance demandée.
+Il y a 29 lanes réparties sur les 15 styles. Elles sont choisies selon l'ambiance demandée.
 
 ## 3. Les règles de cohérence (ce que tout le monde respecte)
 
@@ -107,7 +107,7 @@ Le verdict est affiché dans le fil des agents. En dessous de 70 sur un critère
 
 ## 5. Le groove appris sur de vrais batteurs
 
-Les modèles de `src/agents/trained/grooves.json` viennent du **Groove MIDI Dataset** (Magenta, Google LLC, licence CC BY 4.0) : 13,6 heures de batteurs professionnels jouant au clic sur une batterie électronique. Le script `training/train-grooves.mjs` les a appris sur 560 fichiers en 4/4 et 8 600 mesures, en 8 familles : hip-hop, funk, soul/gospel, afrobeat/highlife, latin/afro-cubain, reggae, dance, pop.
+Les modèles de `src/agents/trained/grooves.json` viennent du **Groove MIDI Dataset** (Magenta, Google LLC, licence CC BY 4.0) : 13,6 heures de batteurs professionnels jouant au clic sur une batterie électronique. Le script `training/train-grooves.mjs` les a appris sur 560 fichiers en 4/4 et 8 859 mesures de groove, en 8 familles : hip-hop, funk, soul/gospel, afrobeat/highlife, latin/afro-cubain, reggae, dance, pop.
 
 Pour chaque famille, chaque fût et chaque double croche de la mesure, le modèle sait :
 
@@ -116,7 +116,7 @@ Pour chaque famille, chaque fût et chaque double croche de la mesure, le modèl
 - **l'écart naturel** de placement ;
 - **la vélocité moyenne et son écart** : accents sur les temps, ghost notes deux fois plus faibles sur les doubles croches.
 
-Il contient aussi les 40 grooves d'une mesure les plus joués de chaque famille (avec leurs ghost notes) et une trentaine de vrais fills.
+Il contient aussi, pour chaque famille, jusqu'à 40 grooves d'une mesure parmi les plus joués (avec leurs ghost notes) et jusqu'à 32 vrais fills.
 
 Chaque style dose ces trois apports (`FEELS` dans `direction.ts`) :
 

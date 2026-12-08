@@ -87,7 +87,7 @@ règles musicales qu'ils appliquent sont dans
 | Fichier | Rôle |
 | --- | --- |
 | `agents/producer.ts` | Maestro : pipeline, révisions en français, `songFromLoop` (un morceau construit autour d'une boucle) |
-| `agents/music/direction.ts` | Visio : les 32 lanes, le dosage du groove par style, les formes de morceau, la fiche DA (`planDirection`) |
+| `agents/music/direction.ts` | Visio : les 29 lanes, le dosage du groove par style, les formes de morceau, la fiche DA (`planDirection`) |
 | `agents/music/compose.ts` | La composition partie par partie avec contrôles qualité (`composeSong`) |
 | `agents/music/groove.ts` | Les modèles appris sur de vrais batteurs (`trained/grooves.json`) : placement, nuances, grooves et fills |
 | `agents/music/drums.ts` | Kicko : motif de base, réponse, fins de phrase, fills, modes par partie, prises notées |
@@ -163,7 +163,7 @@ disque qu'il vient de presser.
 
 ## Tests
 
-- `npm test` : 84 tests unitaires (dont `tests/music.test.ts` : groove
+- `npm test` : 86 tests unitaires (dont `tests/music.test.ts` : groove
   appris, fiche DA, formes, cohérence, moteur, justesse des instruments).
 - `scripts/eval/` : le banc d'évaluation musicale avant / après
   ([EVALUATION.md](EVALUATION.md)).

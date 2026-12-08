@@ -66,7 +66,7 @@ Deux moteurs, au choix (bouton **Local / Claude** dans l'écran Agents).
 
 Chaque agent connaît les 15 styles : trap, drill, boom bap, lo-fi, R&B,
 afrobeats, amapiano, afro-trap, reggaeton, house, UK garage, drum & bass,
-jersey club, phonk et rage, et 32 sous-styles (« lanes ») : trap sombre,
+jersey club, phonk et rage, et 29 sous-styles (« lanes ») : trap sombre,
 trap mélodique, plugg, drill UK, boom bap jazzy, afro-love, deep house…
 
 - **Visio** choisit la lane selon l'ambiance et écrit la fiche que tout le

@@ -14,7 +14,7 @@ node training/train-grooves.mjs /tmp/gmd/groove src/agents/trained/grooves.json
 npm test   # vérifie les modèles et ce qu'ils ont appris
 ```
 
-Le script lit les fichiers en 4/4 (560 fichiers des styles utilisés, 8 600 mesures) et apprend, par famille de styles (hip-hop, funk, soul/gospel, afrobeat/highlife, latin/afro-cubain, reggae, dance, pop), pour chaque fût et chaque double croche :
+Le script lit les fichiers en 4/4 (560 fichiers des styles utilisés, 8 859 mesures de groove) et apprend, par famille de styles (hip-hop, funk, soul/gospel, afrobeat/highlife, latin/afro-cubain, reggae, dance, pop), pour chaque fût et chaque double croche :
 
 | Donnée | Signification |
 |---|---|
@@ -23,7 +23,7 @@ Le script lit les fichiers en 4/4 (560 fichiers des styles utilisés, 8 600 mesu
 | `sd` | écart naturel de placement |
 | `v`, `vsd` | vélocité moyenne (0-1) et son écart : accents, ghost notes |
 
-Il garde aussi les 40 grooves d'une mesure les plus joués de chaque famille (kick, caisse claire, hi-hat, avec les ghost notes) et une trentaine de vrais fills (caisse claire, toms, kick, crash).
+Il garde aussi, pour chaque famille, jusqu'à 40 grooves d'une mesure parmi les plus joués (kick, caisse claire, hi-hat, avec les ghost notes) et jusqu'à 32 vrais fills (caisse claire, toms, kick, crash).
 
 Résultat de l'apprentissage :
 

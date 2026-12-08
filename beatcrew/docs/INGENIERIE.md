@@ -22,7 +22,7 @@ Ce document décrit les pratiques d'ingénierie du projet, telles qu'une équipe
 | Claude | `tests/claude-tools.test.ts`, `tests/claude-crew.test.ts` | Outils sur le projet, boucle de l'agent avec un client simulé (délégation, réflexion, erreurs) |
 | Navigateur | `e2e/smoke.mjs` | Dans Chromium : génération par l'interface, lecture, rendu audio des 15 styles, révision, digger, édition, annulation, mode morceau, aucune erreur console, captures desktop et mobile |
 
-`npm test` (84 tests, 3 s) et `npm run e2e` tournent dans le CI à chaque push.
+`npm test` (86 tests, 4 s) et `npm run e2e` tournent dans le CI à chaque push.
 
 ### Le banc d'évaluation musicale
 
